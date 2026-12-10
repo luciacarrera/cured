@@ -5,6 +5,7 @@ import type { FingerId, PlacedCharm } from '../types'
 import { charmGeometry, merge } from './charms'
 import { loadNail, nailScale } from './loadNail'
 import { charmMatrix } from './placement'
+import { saveFile, type SaveResult } from '../platform'
 
 const GAP = 6 // mm between nails on the plate
 
@@ -49,21 +50,16 @@ export function stlFileName(setName: string) {
   return `${slug || 'cured-nails'}.stl`
 }
 
-/** Export the plate as a binary STL (Z-up, mm) and trigger a download. */
+/** Export the plate as a binary STL (Z-up, mm) and hand it to the user (download / share sheet). */
 export async function exportStl(
   designs: Record<FingerId, PlacedCharm[]>,
   sizes: Record<FingerId, number>,
   filename = 'cured-nails.stl',
-) {
+): Promise<SaveResult> {
   const geometry = await buildPlate(designs, sizes)
   geometry.rotateX(Math.PI / 2) // three.js Y-up -> slicer Z-up
   const mesh = new THREE.Mesh(geometry)
   const data = new STLExporter().parse(mesh, { binary: true }) as DataView
   const blob = new Blob([data.buffer as ArrayBuffer], { type: 'model/stl' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return saveFile(blob, filename)
 }

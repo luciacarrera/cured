@@ -26,6 +26,30 @@
   --color-navy-700: #1b2a4a;
 }
 
+html,
+body {
+  /* No rubber-band bounce or pull-to-refresh when used as an iPad app. */
+  overscroll-behavior: none;
+}
+
+/* Pinches and drags on the 3D view move the model, never zoom/scroll the page. */
+canvas {
+  touch-action: none;
+}
+
+/* Keep content clear of the iPad's rounded corners and home bar (0 on computers). */
+@utility safe-area {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/* Long-pressing a charm starts a drag instead of the iOS text/image menu. */
+@utility no-touch-callout {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 body {
   margin: 0;
   background: var(--color-ice);

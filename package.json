@@ -8,9 +8,13 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "convert-nail": "node scripts/convert-3dm.mjs \"model of gel x tips.3dm\" public/models/nail.stl"
+    "convert-nail": "node scripts/convert-3dm.mjs \"model of gel x tips.3dm\" public/models/nail.stl",
+    "export-charms": "node scripts/export-charms.mjs"
   },
   "dependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "react": "^19.3.1",
@@ -23,10 +27,12 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.180.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^5.2.0",
     "rhino3dm": "^8.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "5.9",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

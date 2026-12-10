@@ -4,7 +4,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useEffect, useState } from 'react'
 import { NAIL_SIZES } from '../data/fingers'
 
-export const NAIL_URL = '/models/nail.stl'
+export const NAIL_URL = `${import.meta.env.BASE_URL}models/nail.stl`
 
 export interface NailBase {
   geometry: THREE.BufferGeometry

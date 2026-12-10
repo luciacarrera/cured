@@ -5,7 +5,7 @@ import type { FingerId } from '../types'
  * the centre) and where each nail sits on it. Coordinates are image pixels.
  */
 export const HAND_ART = {
-  url: '/illustrations/hands.webp',
+  url: `${import.meta.env.BASE_URL}illustrations/hands.webp`,
   width: 973,
   height: 642,
 }
