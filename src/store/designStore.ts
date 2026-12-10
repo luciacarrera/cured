@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
 
@@ -198,6 +199,7 @@ export const useDesign = create<DesignState>()(
     }),
     {
       name: 'cured-design',
+      storage: createJSONStorage(() => appStorage),
       version: 2,
       partialize: (s) => ({ sets: s.sets }),
       // v1 stored a single design at the top level. Keep it as the first set.

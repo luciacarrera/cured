@@ -4,6 +4,7 @@ import { nextSetName, sortedSets, useDesign } from '../store/designStore'
 import { exportStl, stlFileName } from '../three/exportStl'
 import type { NailBase } from '../three/loadNail'
 import type { NailSet } from '../types'
+import type { SaveResult } from '../platform'
 import { ConfirmDialog } from './ConfirmDialog'
 import { SetNameDialog } from './SetNameDialog'
 import { SetThumbnail } from './SetThumbnail'
@@ -50,12 +51,16 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
   const [deleting, setDeleting] = useState<NailSet | null>(null)
   const [downloading, setDownloading] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** iPad only: the file is ready but Safari wants a fresh tap to open the share sheet. */
+  const [readyToSave, setReadyToSave] = useState<{ name: string; save: () => Promise<SaveResult> } | null>(null)
 
   const download = async (set: NailSet) => {
     setDownloading(set.id)
     setError(null)
+    setReadyToSave(null)
     try {
-      await exportStl(set.designs, set.sizes, stlFileName(set.name))
+      const result = await exportStl(set.designs, set.sizes, stlFileName(set.name))
+      if (result.status === 'needs-tap') setReadyToSave({ name: set.name, save: result.retry })
     } catch (e) {
       setError(`Couldn't download “${set.name}”. ${(e as Error).message}`)
     } finally {
@@ -94,6 +99,27 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
         <p role="alert" className="px-4 pt-3 text-sm text-rose-600 sm:px-6">
           {error}
         </p>
+      )}
+      {readyToSave && (
+        <div role="status" className="flex items-center gap-3 px-4 pt-3 text-sm text-navy-600 sm:px-6">
+          “{readyToSave.name}” is ready.
+          <button
+            type="button"
+            onClick={async () => {
+              const { name, save } = readyToSave
+              try {
+                const result = await save()
+                if (result.status === 'saved') setReadyToSave(null)
+              } catch (e) {
+                setReadyToSave(null)
+                setError(`Couldn't download “${name}”. ${(e as Error).message}`)
+              }
+            }}
+            className="y2k-gloss rounded-full px-4 py-2 font-display text-sm font-semibold"
+          >
+            <span className="y2k-chrome-label">Save file</span>
+          </button>
+        </div>
       )}
 
       {sets.length === 0 ? (

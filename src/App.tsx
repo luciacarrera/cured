@@ -14,7 +14,7 @@ export default function App() {
   const ready = useAppReady(nail !== null || error !== null)
 
   return (
-    <div className="h-dvh w-full overflow-hidden y2k-backdrop">
+    <div className="safe-area h-dvh w-full overflow-hidden y2k-backdrop">
       <LoadingScreen leaving={ready} />
       {error && (
         <div className="absolute inset-x-0 top-0 z-20 bg-rose-100 px-4 py-2 text-center text-sm text-rose-700">

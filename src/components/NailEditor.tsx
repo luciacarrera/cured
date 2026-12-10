@@ -93,6 +93,15 @@ export function NailEditor({ finger, nail }: Props) {
     if (hit) addCharm(finger, type, hit.position, hit.normal)
   }
 
+  /** A charm dragged from the palette (mouse or touch) was let go at this screen point. */
+  const dropAt = (type: CharmType, x: number, y: number) => {
+    // Let go over the panel itself: don't place it on the nail hidden behind.
+    if (document.elementFromPoint(x, y)?.closest(`#${PANEL_ID}`)) return
+    const hit = screenHit.fn?.(x, y)
+    if (hit) addCharm(finger, type, hit.position, hit.normal)
+    else flash('Drop the charm right on the nail')
+  }
+
   const pane = (mode: ViewMode, title: string, overlay?: ReactNode) => (
     <section
       className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-chrome bg-gradient-to-b from-white to-baby-50 shadow-[inset_0_2px_12px_rgb(58_154_217_/_0.15)]"
@@ -106,9 +115,7 @@ export function NailEditor({ finger, nail }: Props) {
         const type = e.dataTransfer.getData(CHARM_MIME) as CharmType
         if (!type) return
         e.preventDefault()
-        const hit = screenHit.fn?.(e.clientX, e.clientY)
-        if (hit) addCharm(finger, type, hit.position, hit.normal)
-        else flash('Drop the charm right on the nail')
+        dropAt(type, e.clientX, e.clientY)
       }}
     >
       <span className="pointer-events-none absolute left-4 top-3 z-10 font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
@@ -156,7 +163,7 @@ export function NailEditor({ finger, nail }: Props) {
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <CharmPalette onTapAdd={tapAdd} />
+        <CharmPalette onTapAdd={tapAdd} onDropAt={dropAt} />
         <div className="border-t border-chrome pt-3">
           <CharmControls finger={finger} />
         </div>

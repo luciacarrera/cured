@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useDesign } from '../store/designStore'
 import { exportStl, stlFileName } from '../three/exportStl'
 import type { NailBase } from '../three/loadNail'
+import type { SaveResult } from '../platform'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HandsIllustration } from './HandsIllustration'
 
@@ -15,6 +16,8 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
+  /** iPad only: the file is ready but Safari wants a fresh tap to open the share sheet. */
+  const [pendingSave, setPendingSave] = useState<(() => Promise<SaveResult>) | null>(null)
 
   const decorated = Object.values(designs).filter((d) => d.length > 0).length
   const totalCharms = Object.values(designs).reduce((n, d) => n + d.length, 0)
@@ -23,8 +26,10 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
     setBusy(true)
     setError(null)
     try {
-      await exportStl(designs, sizes, stlFileName(setName))
+      const result = pendingSave ? await pendingSave() : await exportStl(designs, sizes, stlFileName(setName))
+      setPendingSave(result.status === 'needs-tap' ? () => result.retry : null)
     } catch (e) {
+      setPendingSave(null)
       setError((e as Error).message)
     } finally {
       setBusy(false)
@@ -69,7 +74,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
               disabled={busy || !nail}
               className="y2k-gloss rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
             >
-              <span className="y2k-chrome-label">{busy ? 'Preparing…' : 'Download set'}</span>
+              <span className="y2k-chrome-label">{busy ? 'Preparing…' : pendingSave ? 'Save file' : 'Download set'}</span>
             </button>
           </div>
           {error && <p className="max-w-xs text-right text-sm text-rose-600">{error}</p>}
