@@ -53,10 +53,8 @@ function heart() {
   s.bezierCurveTo(-1.6, 1.25, -0.6, 1.5, 0, 0.8)
   s.bezierCurveTo(0.6, 1.5, 1.6, 1.25, 1.6, 0.45)
   s.bezierCurveTo(1.6, -0.3, 0.6, -0.8, 0, -1.4)
-  // Point the heart's tip toward the cuticle (+Z after the flat() rotation).
-  const g = flat(s)
-  g.rotateY(Math.PI)
-  return g
+  // flat() maps the shape's -Y to +Z, so the tip already points at the cuticle (upright).
+  return flat(s)
 }
 
 function star() {
