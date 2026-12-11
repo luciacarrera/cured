@@ -84,22 +84,29 @@ function bow() {
 }
 
 function crescent() {
-  const s = new THREE.Shape()
+  // A disc (radius R) with an overlapping disc (radius r, shifted left by d) cut out,
+  // leaving a slim moon that bulges right with pointed horns top and bottom.
   const R = 1.5
-  const steps = 48
+  const r = 1.35
+  const d = 0.7
+  const hx = (r * r - R * R - d * d) / (2 * d) // where the two circles cross
+  const hy = Math.sqrt(R * R - hx * hx)
+  const outer = Math.atan2(hy, hx)
+  const inner = Math.atan2(hy, hx + d)
+  const steps = 64
+  const s = new THREE.Shape()
   for (let i = 0; i <= steps; i++) {
-    const t = -Math.PI / 2 + (i / steps) * Math.PI
-    const x = R * Math.cos(t)
-    const y = R * Math.sin(t)
-    if (i === 0) s.moveTo(x, y)
-    else s.lineTo(x, y)
+    const t = outer - (i / steps) * 2 * outer // top horn, round the right, to the bottom horn
+    if (i === 0) s.moveTo(R * Math.cos(t), R * Math.sin(t))
+    else s.lineTo(R * Math.cos(t), R * Math.sin(t))
   }
-  for (let i = steps; i >= 0; i--) {
-    const t = -Math.PI / 2 + (i / steps) * Math.PI
-    s.lineTo(R * 0.35 * Math.cos(t), R * Math.sin(t))
+  for (let i = 1; i < steps; i++) {
+    const t = -inner + (i / steps) * 2 * inner // back up along the inner edge
+    s.lineTo(-d + r * Math.cos(t), r * Math.sin(t))
   }
+  s.closePath()
   const g = flat(s, { bevelSize: 0.1 })
-  g.translate(-0.4, 0, 0)
+  g.translate(-(hx + R) / 2, 0, 0) // centre the moon's width on the drop point
   return g
 }
 

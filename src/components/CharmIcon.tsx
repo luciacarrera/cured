@@ -77,9 +77,9 @@ const ICONS: Record<CharmType, (c: string) => React.ReactNode> = {
       <circle cx="12" cy="12.75" r="2.25" fill={c} stroke="#c47f96" />
     </>
   ),
-  // Thick crescent: outer half circle bulging right, inner elliptical edge.
+  // Slim crescent bulging right: outer circle minus an overlapping circle to its left.
   crescent: (c) => (
-    <path d="M8.25 4.5 A7.5 7.5 0 0 1 8.25 19.5 A2.625 7.5 0 0 0 8.25 4.5 Z" fill={c} stroke="#8e93a3" />
+    <path d="M6.61 5.25 A7.5 7.5 0 1 1 6.61 18.75 A6.75 6.75 0 0 0 6.61 5.25 Z" fill={c} stroke="#8e93a3" />
   ),
   // Five rounded petals with a domed centre, all one colour like the printed charm.
   flower: (c) => (
