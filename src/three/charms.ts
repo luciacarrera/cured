@@ -84,8 +84,9 @@ function bow() {
 }
 
 function crescent() {
-  // A disc (radius R) with an overlapping disc (radius r, shifted left by d) cut out,
-  // leaving a slim moon that bulges right with pointed horns top and bottom.
+  // A disc (radius R) with an overlapping disc (radius r, shifted right by d) cut out,
+  // leaving a slim moon that bulges left with pointed horns top and bottom. Drawn bulging
+  // right and mirrored (x → -x); ExtrudeGeometry fixes the reversed winding itself.
   const R = 1.5
   const r = 1.35
   const d = 0.7
@@ -97,16 +98,16 @@ function crescent() {
   const s = new THREE.Shape()
   for (let i = 0; i <= steps; i++) {
     const t = outer - (i / steps) * 2 * outer // top horn, round the right, to the bottom horn
-    if (i === 0) s.moveTo(R * Math.cos(t), R * Math.sin(t))
-    else s.lineTo(R * Math.cos(t), R * Math.sin(t))
+    if (i === 0) s.moveTo(-R * Math.cos(t), R * Math.sin(t))
+    else s.lineTo(-R * Math.cos(t), R * Math.sin(t))
   }
   for (let i = 1; i < steps; i++) {
     const t = -inner + (i / steps) * 2 * inner // back up along the inner edge
-    s.lineTo(-d + r * Math.cos(t), r * Math.sin(t))
+    s.lineTo(d - r * Math.cos(t), r * Math.sin(t))
   }
   s.closePath()
   const g = flat(s, { bevelSize: 0.1 })
-  g.translate(-(hx + R) / 2, 0, 0) // centre the moon's width on the drop point
+  g.translate((hx + R) / 2, 0, 0) // centre the moon's width on the drop point
   return g
 }
 
@@ -166,15 +167,18 @@ export function merge(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out
 }
 
+/** Every charm shares one pink; only the finish (metal, gloss, facets) differs. */
+const PINK = '#f4a3c0'
+
 export const CHARMS: CharmDef[] = [
-  { type: 'pearl', label: 'Pearl', color: '#f6efe6', metalness: 0.1, roughness: 0.25, build: pearl },
-  { type: 'stud', label: 'Stud', color: '#d8b46a', metalness: 0.9, roughness: 0.25, build: stud },
-  { type: 'gem', label: 'Gem', color: '#e9a6c2', metalness: 0.2, roughness: 0.05, flatShading: true, build: gem },
-  { type: 'heart', label: 'Heart', color: '#e46a8f', metalness: 0.3, roughness: 0.3, build: heart },
-  { type: 'star', label: 'Star', color: '#d8b46a', metalness: 0.9, roughness: 0.25, build: star },
-  { type: 'bow', label: 'Bow', color: '#f2b8c9', metalness: 0.1, roughness: 0.4, build: bow },
-  { type: 'crescent', label: 'Moon', color: '#c9ccd6', metalness: 0.9, roughness: 0.2, build: crescent },
-  { type: 'flower', label: 'Flower', color: '#f7d6e0', metalness: 0.05, roughness: 0.5, build: flower },
+  { type: 'pearl', label: 'Pearl', color: PINK, metalness: 0.1, roughness: 0.25, build: pearl },
+  { type: 'stud', label: 'Stud', color: PINK, metalness: 0.9, roughness: 0.25, build: stud },
+  { type: 'gem', label: 'Gem', color: PINK, metalness: 0.2, roughness: 0.05, flatShading: true, build: gem },
+  { type: 'heart', label: 'Heart', color: PINK, metalness: 0.3, roughness: 0.3, build: heart },
+  { type: 'star', label: 'Star', color: PINK, metalness: 0.9, roughness: 0.25, build: star },
+  { type: 'bow', label: 'Bow', color: PINK, metalness: 0.1, roughness: 0.4, build: bow },
+  { type: 'crescent', label: 'Moon', color: PINK, metalness: 0.9, roughness: 0.2, build: crescent },
+  { type: 'flower', label: 'Flower', color: PINK, metalness: 0.05, roughness: 0.5, build: flower },
 ]
 
 /** Allowed range for a placed charm's uniform scale (slider and pinch). */
