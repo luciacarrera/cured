@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
 import { useDesign } from '../store/designStore'
-import { charmDef } from '../three/charms'
+import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
 import type { FingerId } from '../types'
 import { CharmIcon } from './CharmIcon'
+
+const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
 export function CharmControls({ finger }: { finger: FingerId }) {
   const selectedId = useDesign((s) => s.selectedCharmId)
@@ -38,12 +40,13 @@ export function CharmControls({ finger }: { finger: FingerId }) {
         <CharmIcon type={charm.type} className="h-6 w-6" />
         {charmDef(charm.type).label}
       </span>
+      {HAS_TOUCH && <p className="text-xs text-navy-500">Pinch to resize, twist to rotate.</p>}
       <label className="flex items-center justify-between gap-2">
         Size
         <input
           type="range"
-          min={0.4}
-          max={2.5}
+          min={CHARM_SCALE_MIN}
+          max={CHARM_SCALE_MAX}
           step={0.05}
           value={charm.scale}
           onChange={(e) => updateCharm(finger, charm.id, { scale: Number(e.target.value) })}

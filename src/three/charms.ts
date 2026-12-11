@@ -170,6 +170,13 @@ export const CHARMS: CharmDef[] = [
   { type: 'flower', label: 'Flower', color: '#f7d6e0', metalness: 0.05, roughness: 0.5, build: flower },
 ]
 
+/** Allowed range for a placed charm's uniform scale (slider and pinch). */
+export const CHARM_SCALE_MIN = 0.4
+export const CHARM_SCALE_MAX = 2.5
+export const clampCharmScale = (s: number) => Math.min(CHARM_SCALE_MAX, Math.max(CHARM_SCALE_MIN, s))
+/** Wrap a spin angle into [0, 360). */
+export const wrapSpin = (deg: number) => ((deg % 360) + 360) % 360
+
 export const charmDef = (type: CharmType) => CHARMS.find((c) => c.type === type)!
 
 const geomCache = new Map<CharmType, THREE.BufferGeometry>()

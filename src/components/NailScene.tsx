@@ -9,7 +9,7 @@ import {
 } from "@react-three/drei"
 import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
-import { charmDef, charmGeometry } from '../three/charms'
+import { charmDef, charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { charmMatrix, hitToLocal, type SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
@@ -48,7 +48,7 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
   const H = nail.height * scale.y
 
   const nailRef = useRef<THREE.Mesh>(null)
-  const { camera, gl, controls } = useThree()
+  const { camera, gl, get } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
 
   // --- raycasting helpers -------------------------------------------------
@@ -83,23 +83,107 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
     }
   })
 
+  /** Turn camera orbit/zoom on or off (it's swapped out when the view mode changes). */
+  const setOrbit = (on: boolean) => {
+    const ctrl = get().controls as unknown as { enabled: boolean } | null
+    if (ctrl) ctrl.enabled = on
+  }
+
+  // --- touch: pinch to resize, twist to rotate the selected charm ----------
+  /** Set while two fingers are resizing/rotating a charm; the camera stays put meanwhile. */
+  const gesture = useRef<{
+    id: string
+    scale: number
+    spin: number
+    /** +1 / -1 so the charm turns the same way as the fingers on screen. */
+    dir: 1 | -1
+    dist: number
+    angle: number
+  } | null>(null)
+
+  useEffect(() => {
+    const el = gl.domElement
+    const touches = new Map<number, { x: number; y: number }>()
+    const pair = () => {
+      const [a, b] = [...touches.values()]
+      return { dist: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }
+    }
+
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (touches.size !== 2) return
+      const { selectedCharmId, designs } = useDesign.getState()
+      const charm = designs[finger].find((c) => c.id === selectedCharmId)
+      if (!charm) return // nothing selected: the pinch zooms the camera as usual
+      setOrbit(false)
+      // Screen angles grow clockwise (y points down) while spin turns counter-clockwise
+      // when seen from the charm's front; flip when the camera is looking at its back.
+      const view = get().camera.getWorldDirection(new THREE.Vector3())
+      const facing = new THREE.Vector3(...charm.normal).dot(view) < 0
+      gesture.current = { id: charm.id, scale: charm.scale, spin: charm.spin, dir: facing ? -1 : 1, ...pair() }
+    }
+
+    const move = (e: PointerEvent) => {
+      if (!touches.has(e.pointerId)) return
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      const g = gesture.current
+      if (!g || touches.size < 2) return
+      const now = pair()
+      updateCharm(finger, g.id, {
+        scale: clampCharmScale((g.scale * now.dist) / g.dist),
+        spin: wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle)),
+      })
+    }
+
+    // Lifting one finger pauses the gesture; a new second finger picks it up again.
+    // The camera only comes back once every finger is off the screen.
+    const up = (e: PointerEvent) => {
+      if (!touches.delete(e.pointerId)) return
+      if (touches.size === 0 && gesture.current) {
+        gesture.current = null
+        setOrbit(true)
+      }
+    }
+
+    el.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (gesture.current) {
+        gesture.current = null
+        setOrbit(true)
+      }
+    }
+  }, [gl, get, finger, updateCharm])
+
   // --- dragging an existing charm along the surface ------------------------
   const startDrag = (e: ThreeEvent<PointerEvent>, charm: PlacedCharm) => {
     e.stopPropagation()
     selectCharm(charm.id)
-    const ctrl = controls as unknown as { enabled: boolean } | null
-    if (ctrl) ctrl.enabled = false
+    setOrbit(false)
+    const pointerId = e.pointerId
     const move = (ev: PointerEvent) => {
+      // A second finger turns the drag into a pinch/twist; stop moving the charm then.
+      if (ev.pointerId !== pointerId || gesture.current) return
       const hit = castFromClient(ev.clientX, ev.clientY)
       if (hit) updateCharm(finger, charm.id, hit)
     }
-    const up = () => {
-      if (ctrl) ctrl.enabled = true
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return
+      if (!gesture.current) setOrbit(true)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
 
   // --- finger under the nail ----------------------------------------------
