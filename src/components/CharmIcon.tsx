@@ -1,44 +1,92 @@
 import type { CharmType } from '../types'
 import { charmDef } from '../three/charms'
 
-/** Small flat icons for the palette (24×24 viewBox). */
+/*
+ * Flat icons for the palette (24×24 viewBox), drawn as each charm looks from the top
+ * view: the outlines are the 2D shapes in src/three/charms.ts, mapped with
+ * svgX = 12 + 5·x, svgY = 12 − 5·y (5 units per mm, free edge up). Keep them in step
+ * when a charm's shape changes.
+ */
+
+/** Flower outline: the same polar curve as flower() in charms.ts. */
+const FLOWER_PATH = (() => {
+  const steps = 120
+  let d = ''
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2
+    const r = 5 * (0.75 + 0.85 * Math.abs(Math.cos(2.5 * t)))
+    d += `${i === 0 ? 'M' : 'L'}${(12 + Math.cos(t) * r).toFixed(2)} ${(12 - Math.sin(t) * r).toFixed(2)}`
+  }
+  return d + 'Z'
+})()
+
+/** Gem seen from above: an 8-sided crown with its table, vertices on the axes. */
+const GEM_OUTER = '12,18.75 16.77,16.77 18.75,12 16.77,7.23 12,5.25 7.23,7.23 5.25,12 7.23,16.77'
+const GEM_TABLE = '12,16.75 15.36,15.36 16.75,12 15.36,8.64 12,7.25 8.64,8.64 7.25,12 8.64,15.36'
+const GEM_FACETS = GEM_OUTER.split(' ')
+  .map((p, i) => `M${p.replace(',', ' ')}L${GEM_TABLE.split(' ')[i].replace(',', ' ')}`)
+  .join('')
+
 const ICONS: Record<CharmType, (c: string) => React.ReactNode> = {
+  // Full sphere, 1.1 mm radius.
   pearl: (c) => (
     <>
-      <circle cx="12" cy="12" r="7" fill={c} stroke="#cdbfae" />
-      <circle cx="9.5" cy="9.5" r="2" fill="white" opacity="0.8" />
+      <circle cx="12" cy="12" r="5.5" fill={c} stroke="#cdbfae" />
+      <circle cx="10.2" cy="10.2" r="1.6" fill="white" opacity="0.8" />
     </>
   ),
+  // Flat-backed metal dome, 0.9 mm radius.
   stud: (c) => (
     <>
-      <circle cx="12" cy="12" r="5.5" fill={c} stroke="#b08d47" />
-      <circle cx="10.5" cy="10.5" r="1.4" fill="white" opacity="0.7" />
+      <circle cx="12" cy="12" r="4.5" fill={c} stroke="#b08d47" />
+      <circle cx="10.8" cy="10.8" r="1.1" fill="white" opacity="0.7" />
     </>
   ),
   gem: (c) => (
-    <path d="M12 4 L19 9 L16.5 18 L7.5 18 L5 9 Z M5 9 H19 M9 9 L12 18 L15 9" fill={c} stroke="#b9708f" strokeLinejoin="round" />
-  ),
-  heart: (c) => (
-    <path d="M12 19 C7 15 4 12.5 4 9.3 C4 6.8 6 5 8.2 5 C9.8 5 11.2 6 12 7.3 C12.8 6 14.2 5 15.8 5 C18 5 20 6.8 20 9.3 C20 12.5 17 15 12 19 Z" fill={c} stroke="#b8466a" />
-  ),
-  star: (c) => (
-    <path d="M12 3.5 L14.4 9.2 L20.5 9.6 L15.8 13.5 L17.3 19.5 L12 16.2 L6.7 19.5 L8.2 13.5 L3.5 9.6 L9.6 9.2 Z" fill={c} stroke="#b08d47" strokeLinejoin="round" />
-  ),
-  bow: (c) => (
     <>
-      <path d="M12 12 C9 8 4 6 4 10.5 C4 15 9 15 12 12 C15 15 20 15 20 10.5 C20 6 15 8 12 12 Z" fill={c} stroke="#c47f96" />
-      <circle cx="12" cy="12" r="2" fill={c} stroke="#c47f96" />
+      <polygon points={GEM_OUTER} fill={c} stroke="#b9708f" strokeLinejoin="round" />
+      <path d={GEM_FACETS} fill="none" stroke="#b9708f" />
+      <polygon points={GEM_TABLE} fill="white" fillOpacity="0.25" stroke="#b9708f" strokeLinejoin="round" />
     </>
   ),
-  crescent: (c) => (
-    <path d="M14 4.5 A7.5 7.5 0 1 0 14 19.5 A6 7.5 0 1 1 14 4.5 Z" fill={c} stroke="#8e93a3" />
+  // Tip toward the cuticle (bottom of the screen).
+  heart: (c) => (
+    <path
+      d="M12 19 C9 16 4 13.5 4 9.75 C4 5.75 9 4.5 12 8 C15 4.5 20 5.75 20 9.75 C20 13.5 15 16 12 19 Z"
+      fill={c}
+      stroke="#b8466a"
+    />
   ),
+  // Five points, inner radius 0.7 / outer 1.6, one point toward the free edge.
+  star: (c) => (
+    <path
+      d="M12 4 L14.06 9.17 L19.61 9.53 L15.33 13.08 L16.7 18.47 L12 15.5 L7.3 18.47 L8.67 13.08 L4.39 9.53 L9.94 9.17 Z"
+      fill={c}
+      stroke="#b08d47"
+      strokeLinejoin="round"
+    />
+  ),
+  // Two wings with a round knot in the middle.
+  bow: (c) => (
+    <>
+      <path
+        d="M12 12.75 C9 8.25 2.5 6.25 2.5 11.75 C2.5 17.25 8.5 15.75 12 12.75 C15.5 15.75 21.5 17.25 21.5 11.75 C21.5 6.25 15 8.25 12 12.75 Z"
+        fill={c}
+        stroke="#c47f96"
+      />
+      <circle cx="12" cy="12.75" r="2.25" fill={c} stroke="#c47f96" />
+    </>
+  ),
+  // Thick crescent: outer half circle bulging right, inner elliptical edge.
+  crescent: (c) => (
+    <path d="M8.25 4.5 A7.5 7.5 0 0 1 8.25 19.5 A2.625 7.5 0 0 0 8.25 4.5 Z" fill={c} stroke="#8e93a3" />
+  ),
+  // Five rounded petals with a domed centre, all one colour like the printed charm.
   flower: (c) => (
     <>
-      {[0, 72, 144, 216, 288].map((a) => (
-        <ellipse key={a} cx="12" cy="7.3" rx="3" ry="4.2" fill={c} stroke="#d39aae" transform={`rotate(${a} 12 12)`} />
-      ))}
-      <circle cx="12" cy="12" r="2.3" fill="#f3c86b" />
+      <path d={FLOWER_PATH} fill={c} stroke="#d39aae" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="2.5" fill={c} stroke="#d39aae" />
+      <circle cx="11.2" cy="11.2" r="0.8" fill="white" opacity="0.7" />
     </>
   ),
 }
