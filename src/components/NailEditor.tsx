@@ -3,10 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fingerInfo } from '../data/fingers'
 import { useDesign } from '../store/designStore'
 import type { NailBase } from '../three/loadNail'
+import type { SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
-import { CHARM_MIME, CharmPalette } from './CharmPalette'
+import { CharmGhost } from './CharmGhost'
+import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HandsMiniIcon } from './HandsMiniIcon'
 import { NailScene } from './NailScene'
@@ -93,31 +95,26 @@ export function NailEditor({ finger, nail }: Props) {
     if (hit) addCharm(finger, type, hit.position, hit.normal)
   }
 
-  /** A charm dragged from the palette (mouse or touch) was let go at this screen point. */
+  // --- dragging a charm in from the palette -----------------------------------
+  /** The charm being dragged, where the pointer is, and the nail point under it (if any). */
+  const [drag, setDrag] = useState<{ type: CharmType; x: number; y: number; hit: SurfaceHit | null } | null>(null)
+  const overPanel = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(`#${PANEL_ID}`)
+  // Over the panel the nail is hidden behind it, so it never counts as a spot on the nail.
+  const nailHitAt = (x: number, y: number) => (overPanel(x, y) ? null : (screenHit.fn?.(x, y) ?? null))
+
+  const dragMove = (type: CharmType, x: number, y: number) => setDrag({ type, x, y, hit: nailHitAt(x, y) })
+
+  /** A charm dragged from the palette was let go at this screen point. */
   const dropAt = (type: CharmType, x: number, y: number) => {
-    // Let go over the panel itself: don't place it on the nail hidden behind.
-    if (document.elementFromPoint(x, y)?.closest(`#${PANEL_ID}`)) return
-    const hit = screenHit.fn?.(x, y)
+    setDrag(null)
+    if (overPanel(x, y)) return // changed their mind: dropped back on the panel
+    const hit = nailHitAt(x, y)
     if (hit) addCharm(finger, type, hit.position, hit.normal)
     else flash('Drop the charm right on the nail')
   }
 
   const pane = (mode: ViewMode, title: string, overlay?: ReactNode) => (
-    <section
-      className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-chrome bg-gradient-to-b from-white to-baby-50 shadow-[inset_0_2px_12px_rgb(58_154_217_/_0.15)]"
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes(CHARM_MIME)) {
-          e.preventDefault()
-          e.dataTransfer.dropEffect = 'copy'
-        }
-      }}
-      onDrop={(e) => {
-        const type = e.dataTransfer.getData(CHARM_MIME) as CharmType
-        if (!type) return
-        e.preventDefault()
-        dropAt(type, e.clientX, e.clientY)
-      }}
-    >
+    <section className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-chrome bg-gradient-to-b from-white to-baby-50 shadow-[inset_0_2px_12px_rgb(58_154_217_/_0.15)]">
       <span className="pointer-events-none absolute left-4 top-3 z-10 font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
         {title}
       </span>
@@ -126,7 +123,13 @@ export function NailEditor({ finger, nail }: Props) {
         onPointerMissed={() => useDesign.getState().selectCharm(null)}
         gl={{ antialias: true }}
       >
-        <NailScene finger={finger} nail={nail} mode={mode} rotateFrom={lastFixed} />
+        <NailScene
+          finger={finger}
+          nail={nail}
+          mode={mode}
+          rotateFrom={lastFixed}
+          preview={drag?.hit ? { type: drag.type, hit: drag.hit } : null}
+        />
       </Canvas>
       {overlay}
     </section>
@@ -141,9 +144,6 @@ export function NailEditor({ finger, nail }: Props) {
         if (e.key === 'Escape' && !selectedId) setPanelOpen(false)
       }}
       className="y2k-glass absolute bottom-3 right-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
-      // Dropping onto the panel itself shouldn't place a charm on the nail hidden behind it.
-      onDragOver={(e) => e.stopPropagation()}
-      onDrop={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-3">
         <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
@@ -163,7 +163,12 @@ export function NailEditor({ finger, nail }: Props) {
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <CharmPalette onTapAdd={tapAdd} onDropAt={dropAt} />
+        <CharmPalette
+          onTapAdd={tapAdd}
+          onDragMove={dragMove}
+          onDrop={dropAt}
+          onDragCancel={() => setDrag(null)}
+        />
         <div className="border-t border-chrome pt-3">
           <CharmControls finger={finger} />
         </div>
@@ -273,6 +278,8 @@ export function NailEditor({ finger, nail }: Props) {
           )}
         </div>
       </main>
+
+      {drag && <CharmGhost type={drag.type} x={drag.x} y={drag.y} hidden={!!drag.hit} />}
 
       <ConfirmDialog
         open={confirmClear}

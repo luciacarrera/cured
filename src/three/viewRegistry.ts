@@ -6,7 +6,7 @@ export type FixedView = Exclude<ViewMode, 'rotate'>
 
 /**
  * The editor canvas registers a function that raycasts from a screen point onto
- * its nail. HTML drag-and-drop (which happens outside React Three Fiber) uses
+ * its nail. Dragging charms in from the palette (which happens outside React Three Fiber) uses
  * it to find where a charm was dropped.
  */
 type Raycast = (clientX: number, clientY: number) => SurfaceHit | null

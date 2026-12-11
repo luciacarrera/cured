@@ -1,19 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
-import {
-  Environment,
-  Lightformer,
-  OrbitControls,
-  OrthographicCamera,
-  PerspectiveCamera,
-} from "@react-three/drei"
+import { OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei"
 import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
-import { charmDef, charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
+import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { charmMatrix, hitToLocal, type SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
-import type { FingerId, PlacedCharm } from '../types'
+import type { CharmType, FingerId, PlacedCharm } from '../types'
+import { CharmMaterial, StudioLighting } from './CharmLook'
 
 interface Props {
   finger: FingerId
@@ -21,6 +16,8 @@ interface Props {
   mode: ViewMode
   /** Preset angle that free rotation starts from. */
   rotateFrom: FixedView
+  /** A palette charm being dragged over the nail, shown where it would land. */
+  preview?: { type: CharmType; hit: SurfaceHit } | null
 }
 
 const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
@@ -35,7 +32,7 @@ const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
 
 const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
 
-export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
+export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const size = useDesign((s) => s.sizes[finger])
   const charms = useDesign((s) => s.designs[finger])
   const selectedId = useDesign((s) => s.selectedCharmId)
@@ -214,15 +211,7 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
         </group>
       )}
 
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[20, 40, -10]} intensity={1.6} />
-      <directionalLight position={[-25, 20, 30]} intensity={0.6} color="#dff1ff" />
-      {/* Studio reflections built locally (no HDR download needed). */}
-      <Environment resolution={64} environmentIntensity={0.7}>
-        <Lightformer form="rect" intensity={3} position={[0, 10, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
-        <Lightformer form="rect" intensity={1.5} color="#bfe3ff" position={[-10, 2, 0]} rotation-y={Math.PI / 2} scale={[20, 6, 1]} />
-        <Lightformer form="rect" intensity={1.5} position={[10, 2, -5]} rotation-y={-Math.PI / 2} scale={[20, 6, 1]} />
-      </Environment>
+      <StudioLighting />
 
       <mesh geometry={finger3d} material={SKIN_MATERIAL} raycast={() => null} />
 
@@ -246,6 +235,15 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
           onPointerDown={(e) => startDrag(e, c)}
         />
       ))}
+
+      {/* A charm being dragged in from the palette, snapped to the nail under the pointer. */}
+      {preview && (
+        <CharmMesh
+          charm={{ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1 }}
+          nailScale={scale}
+          selected={false}
+        />
+      )}
     </>
   )
 }
@@ -339,31 +337,26 @@ interface CharmMeshProps {
   charm: PlacedCharm
   nailScale: THREE.Vector3
   selected: boolean
-  onPointerDown: (e: ThreeEvent<PointerEvent>) => void
+  /** Left out for the drag preview, which isn't interactive. */
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }
 
 function CharmMesh({ charm, nailScale, selected, onPointerDown }: CharmMeshProps) {
-  const def = charmDef(charm.type)
   const matrix = useMemo(() => charmMatrix(charm, nailScale), [charm, nailScale])
   return (
     <mesh
       geometry={charmGeometry(charm.type)}
       matrix={matrix}
       matrixAutoUpdate={false}
-      onPointerDown={onPointerDown}
-      onPointerOver={() => (document.body.style.cursor = 'grab')}
-      onPointerOut={() => (document.body.style.cursor = '')}
+      {...(onPointerDown
+        ? {
+            onPointerDown,
+            onPointerOver: () => (document.body.style.cursor = 'grab'),
+            onPointerOut: () => (document.body.style.cursor = ''),
+          }
+        : { raycast: () => null })}
     >
-      <meshPhysicalMaterial
-        color={def.color}
-        metalness={def.metalness}
-        roughness={def.roughness}
-        flatShading={def.flatShading}
-        clearcoat={0.6}
-        emissive={selected ? '#5fb8ec' : '#000000'}
-        emissiveIntensity={selected ? 0.35 : 0}
-        side={THREE.DoubleSide}
-      />
+      <CharmMaterial type={charm.type} selected={selected} />
     </mesh>
   )
 }
