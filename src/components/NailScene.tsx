@@ -6,8 +6,8 @@ import { useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
-import { createStackResolver, stackedMatrix } from '../three/stacking'
-import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
+import { createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
+import { centerHit, scaleLimit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId, PlacedCharm } from '../types'
 import { CharmMaterial, StudioLighting } from './CharmLook'
 
@@ -81,8 +81,12 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     )
   }
 
+  const limitScale = (id: string, requested: number) =>
+    largestScaleWithoutMoving(charms, id, requested, scale)
+
   useEffect(() => {
     screenHit.fn = castFromClient
+    scaleLimit.fn = limitScale
     centerHit.fn = () => {
       const mesh = nailRef.current
       if (!mesh) return null
@@ -93,6 +97,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     }
     return () => {
       if (screenHit.fn === castFromClient) screenHit.fn = null
+      if (scaleLimit.fn === limitScale) scaleLimit.fn = null
       centerHit.fn = null
     }
   })
@@ -144,8 +149,10 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const g = gesture.current
       if (!g || touches.size < 2) return
       const now = pair()
+      const wanted = clampCharmScale((g.scale * now.dist) / g.dist)
       updateCharm(finger, g.id, {
-        scale: clampCharmScale((g.scale * now.dist) / g.dist),
+        // Growing stops where it would push another charm (or itself) up.
+        scale: scaleLimit.fn ? scaleLimit.fn(g.id, wanted) : wanted,
         spin: wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle)),
       })
     }

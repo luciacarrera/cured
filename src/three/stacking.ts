@@ -133,6 +133,77 @@ export function stackedMatrix(charm: PlacedCharm, nailScale: THREE.Vector3, belo
   return new THREE.Matrix4().makeTranslation(normal.multiplyScalar(lift)).multiply(base)
 }
 
+/**
+ * How far each charm from `from` onward is lifted off its spot on the nail, given the
+ * already-stacked charms `below` (the ones before `from`).
+ */
+function liftsFrom(charms: PlacedCharm[], from: number, nailScale: THREE.Vector3, below: CharmPose[]): number[] {
+  const placed = [...below]
+  const lifts: number[] = []
+  for (let i = from; i < charms.length; i++) {
+    const c = charms[i]
+    const base = charmMatrix(c, nailScale)
+    const normal = charmNormal(c, nailScale)
+    const lift = liftOver({ type: c.type, matrix: base }, normal, placed)
+    lifts.push(lift)
+    placed.push({
+      type: c.type,
+      matrix: lift ? new THREE.Matrix4().makeTranslation(normal.multiplyScalar(lift)).multiply(base) : base,
+    })
+  }
+  return lifts
+}
+
+/** How closely (mm) lifts must match for a resize to count as moving nothing. */
+const SAME_LIFT = 0.005
+/** Halving steps when searching for the largest size that still fits. */
+const SEARCH_STEPS = 7
+
+/**
+ * The size closest to `requested` that charm `id` can take without moving any charm: no
+ * other charm may be lifted differently than it is now, and a charm standing on the nail
+ * may not climb onto a neighbour. Shrinking is always allowed; growing stops where the
+ * charm would bump into a neighbour.
+ */
+export function largestScaleWithoutMoving(
+  charms: PlacedCharm[],
+  id: string,
+  requested: number,
+  nailScale: THREE.Vector3,
+): number {
+  const i = charms.findIndex((c) => c.id === id)
+  if (i === -1) return requested
+  const current = charms[i].scale
+  if (requested <= current) return requested
+
+  // Charms before this one can't be affected by its size; stack them once.
+  const below: CharmPose[] = []
+  for (const [k, matrix] of resolveCharmMatrices(charms.slice(0, i), nailScale).entries()) {
+    below.push({ type: charms[k].type, matrix })
+  }
+  const now = liftsFrom(charms, i, nailScale, below)
+  // A charm already resting on others may rise as it grows (it stays where it is, on top);
+  // one standing on the nail may not climb onto a neighbour. Others may never move.
+  const ownMayRise = now[0] > 0
+  const fits = (scale: number) => {
+    const trial = charms.slice()
+    trial[i] = { ...charms[i], scale }
+    return liftsFrom(trial, i, nailScale, below).every(
+      (lift, k) => (k === 0 && ownMayRise) || Math.abs(lift - now[k]) < SAME_LIFT,
+    )
+  }
+
+  if (fits(requested)) return requested
+  let ok = current
+  let tooBig = requested
+  for (let step = 0; step < SEARCH_STEPS; step++) {
+    const mid = (ok + tooBig) / 2
+    if (fits(mid)) ok = mid
+    else tooBig = mid
+  }
+  return ok
+}
+
 /** Final world transforms of a nail's charms, in order, each resting on the ones before it. */
 export function resolveCharmMatrices(charms: PlacedCharm[], nailScale: THREE.Vector3): THREE.Matrix4[] {
   return createStackResolver()(charms, nailScale)

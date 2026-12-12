@@ -15,3 +15,9 @@ type CenterRaycast = () => SurfaceHit | null
 export const screenHit: { fn: Raycast | null } = { fn: null }
 /** Hit at the centre of the nail (used for tap-to-add). */
 export const centerHit: { fn: CenterRaycast | null } = { fn: null }
+
+/**
+ * The size closest to `requested` that a charm can grow to without moving any charm on the
+ * open nail (registered by the editor canvas; used by the Size slider and pinch).
+ */
+export const scaleLimit: { fn: ((id: string, requested: number) => number) | null } = { fn: null }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useDesign } from '../store/designStore'
 import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
+import { scaleLimit } from '../three/viewRegistry'
 import type { FingerId } from '../types'
 import { CharmIcon } from './CharmIcon'
 
@@ -49,7 +50,11 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={CHARM_SCALE_MAX}
           step={0.05}
           value={charm.scale}
-          onChange={(e) => updateCharm(finger, charm.id, { scale: Number(e.target.value) })}
+          onChange={(e) => {
+            const wanted = Number(e.target.value)
+            // Growing stops where it would push another charm (or itself) up.
+            updateCharm(finger, charm.id, { scale: scaleLimit.fn ? scaleLimit.fn(charm.id, wanted) : wanted })
+          }}
           className="w-32 accent-baby-500"
         />
       </label>
