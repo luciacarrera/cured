@@ -161,9 +161,9 @@ const SEARCH_STEPS = 7
 
 /**
  * The size closest to `requested` that charm `id` can take without moving any charm: no
- * other charm may be lifted differently than it is now, and a charm standing on the nail
- * may not climb onto a neighbour. Shrinking is always allowed; growing stops where the
- * charm would bump into a neighbour.
+ * charm, itself included, may be lifted differently than it is now (so a charm resting on
+ * another can't grow if it would have to rise). Shrinking is always allowed; growing stops
+ * where the charm would bump into a neighbour.
  */
 export function largestScaleWithoutMoving(
   charms: PlacedCharm[],
@@ -182,15 +182,10 @@ export function largestScaleWithoutMoving(
     below.push({ type: charms[k].type, matrix })
   }
   const now = liftsFrom(charms, i, nailScale, below)
-  // A charm already resting on others may rise as it grows (it stays where it is, on top);
-  // one standing on the nail may not climb onto a neighbour. Others may never move.
-  const ownMayRise = now[0] > 0
   const fits = (scale: number) => {
     const trial = charms.slice()
     trial[i] = { ...charms[i], scale }
-    return liftsFrom(trial, i, nailScale, below).every(
-      (lift, k) => (k === 0 && ownMayRise) || Math.abs(lift - now[k]) < SAME_LIFT,
-    )
+    return liftsFrom(trial, i, nailScale, below).every((lift, k) => Math.abs(lift - now[k]) < SAME_LIFT)
   }
 
   if (fits(requested)) return requested
