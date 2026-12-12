@@ -5,11 +5,16 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** How far (mm) charms sink into the nail so they fuse when printed. */
 export const EMBED = 0.15
 
-/** World-space transform of a charm on a nail scaled by `nailScale`. */
+/** World-space direction a charm stands in (the nail's surface normal where it sits). */
+export function charmNormal(charm: PlacedCharm, nailScale: THREE.Vector3): THREE.Vector3 {
+  // Normals transform with the inverse scale.
+  return new THREE.Vector3(...charm.normal).divide(nailScale).normalize()
+}
+
+/** World-space transform of a charm on a nail scaled by `nailScale` (ignoring other charms). */
 export function charmMatrix(charm: PlacedCharm, nailScale: THREE.Vector3): THREE.Matrix4 {
   const p = new THREE.Vector3(...charm.position).multiply(nailScale)
-  // Normals transform with the inverse scale.
-  const n = new THREE.Vector3(...charm.normal).divide(nailScale).normalize()
+  const n = charmNormal(charm, nailScale)
   const q = new THREE.Quaternion().setFromUnitVectors(UP, n)
   const spin = new THREE.Quaternion().setFromAxisAngle(UP, THREE.MathUtils.degToRad(charm.spin))
   q.multiply(spin)

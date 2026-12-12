@@ -4,7 +4,7 @@ import { FINGERS, NAIL_SIZES } from '../data/fingers'
 import type { FingerId, PlacedCharm } from '../types'
 import { charmGeometry, merge } from './charms'
 import { loadNail, nailScale } from './loadNail'
-import { charmMatrix } from './placement'
+import { resolveCharmMatrices } from './stacking'
 import { saveFile, type SaveResult } from '../platform'
 
 const GAP = 6 // mm between nails on the plate
@@ -34,9 +34,12 @@ export async function buildPlate(
     nailGeom.applyMatrix4(offset)
     parts.push(nailGeom)
 
-    for (const charm of designs[finger.id] ?? []) {
+    // Same stacking as on screen: charms in each other's way rest on top, never overlap.
+    const charms = designs[finger.id] ?? []
+    const matrices = resolveCharmMatrices(charms, scale)
+    for (const [i, charm] of charms.entries()) {
       const g = charmGeometry(charm.type).clone()
-      g.applyMatrix4(charmMatrix(charm, scale))
+      g.applyMatrix4(matrices[i])
       g.applyMatrix4(offset)
       parts.push(g)
     }

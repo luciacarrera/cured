@@ -5,7 +5,8 @@ import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
-import { charmMatrix, hitToLocal, type SurfaceHit } from '../three/placement'
+import { hitToLocal, type SurfaceHit } from '../three/placement'
+import { createStackResolver, stackedMatrix } from '../three/stacking'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId, PlacedCharm } from '../types'
 import { CharmMaterial, StudioLighting } from './CharmLook'
@@ -33,7 +34,7 @@ const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
 /** How close (px) to a charm's outline a touch on the nail still picks that charm. */
 const TOUCH_SLOP_PX = 20
 
-const SKIN_MATERIAL =new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
+const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
 
 export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const size = useDesign((s) => s.sizes[finger])
@@ -41,6 +42,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const selectedId = useDesign((s) => s.selectedCharmId)
   const selectCharm = useDesign((s) => s.selectCharm)
   const updateCharm = useDesign((s) => s.updateCharm)
+  const raiseCharm = useDesign((s) => s.raiseCharm)
 
   const scale = useMemo(() => nailScale(nail, size), [nail, size])
   const W = nail.width * scale.x
@@ -51,29 +53,31 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const { camera, gl, get } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
 
-  /** The placed charms' meshes, each tagged with userData.charmId. */
-  const charmsGroup = useRef<THREE.Group>(null)
+  // --- stacking --------------------------------------------------------------
+  // Charms stand on the nail point under the pointer; where others are in the way they are
+  // lifted to rest on top (src/three/stacking.ts). Worked out live, never saved.
+  const resolveStack = useMemo(() => createStackResolver(), [])
+  const matrices = useMemo(() => resolveStack(charms, scale), [resolveStack, charms, scale])
+  const previewMatrix = useMemo(() => {
+    if (!preview) return null
+    const below = charms.map((c, i) => ({ type: c.type, matrix: matrices[i] }))
+    return stackedMatrix({ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1 }, scale, below)
+  }, [preview, charms, matrices, scale])
 
   // --- raycasting helpers -------------------------------------------------
-  /**
-   * The first surface under a screen point: the nail, or a placed charm in front of it, so
-   * a charm dragged over another lands on top of it instead of passing through. `exclude`
-   * is the charm being moved, which must not land on itself.
-   */
-  const castFromNdc = (ndc: THREE.Vector2, exclude?: string): SurfaceHit | null => {
+  /** The nail point under a screen point (charms in the way are handled by stacking). */
+  const castFromNdc = (ndc: THREE.Vector2): SurfaceHit | null => {
     const mesh = nailRef.current
     if (!mesh) return null
-    const others = (charmsGroup.current?.children ?? []).filter((m) => m.userData.charmId !== exclude)
     raycaster.setFromCamera(ndc, camera)
-    const hit = raycaster.intersectObjects([mesh, ...others], false)[0]
+    const hit = raycaster.intersectObject(mesh, false)[0]
     return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
   }
-  const castFromClient = (x: number, y: number, exclude?: string) => {
+  const castFromClient = (x: number, y: number) => {
     const r = gl.domElement.getBoundingClientRect()
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null
     return castFromNdc(
       new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1),
-      exclude,
     )
   }
 
@@ -192,11 +196,11 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     const tap = new THREE.Vector2(clientX, clientY)
     let best: PlacedCharm | null = null
     let bestGap = TOUCH_SLOP_PX
-    for (const c of charms) {
+    for (const [i, c] of charms.entries()) {
       const geom = charmGeometry(c.type)
       if (!geom.boundingSphere) geom.computeBoundingSphere()
       const sphere = geom.boundingSphere!
-      const center = sphere.center.clone().applyMatrix4(charmMatrix(c, scale))
+      const center = sphere.center.clone().applyMatrix4(matrices[i])
       const edge = center.clone().addScaledVector(screenUp, sphere.radius * c.scale)
       const centerPx = toPx(center)
       const gap = tap.distanceTo(centerPx) - toPx(edge).distanceTo(centerPx)
@@ -216,11 +220,19 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     selectCharm(charm.id)
     setOrbit(false)
     const pointerId = e.pointerId
+    let raised = false
     const move = (ev: PointerEvent) => {
       // A second finger turns the drag into a pinch/twist; stop moving the charm then.
       if (ev.pointerId !== pointerId || gesture.current) return
-      const hit = castFromClient(ev.clientX, ev.clientY, charm.id)
-      if (hit) updateCharm(finger, charm.id, hit)
+      const hit = castFromClient(ev.clientX, ev.clientY)
+      if (!hit) return
+      // Once it actually moves, the charm goes to the top of the stack so it climbs over the
+      // others (a plain tap to select doesn't reshuffle anything).
+      if (!raised) {
+        raised = true
+        raiseCharm(finger, charm.id)
+      }
+      updateCharm(finger, charm.id, hit)
     }
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
@@ -284,26 +296,18 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         }}
       />
 
-      <group ref={charmsGroup}>
-        {charms.map((c) => (
-          <CharmMesh
-            key={c.id}
-            charm={c}
-            nailScale={scale}
-            selected={c.id === selectedId}
-            onPointerDown={(e) => startDrag(e, c)}
-          />
-        ))}
-      </group>
-
-      {/* A charm being dragged in from the palette, snapped under the pointer (nail or charm). */}
-      {preview && (
+      {charms.map((c, i) => (
         <CharmMesh
-          charm={{ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1 }}
-          nailScale={scale}
-          selected={false}
+          key={c.id}
+          type={c.type}
+          matrix={matrices[i]}
+          selected={c.id === selectedId}
+          onPointerDown={(e) => startDrag(e, c)}
         />
-      )}
+      ))}
+
+      {/* A charm being dragged in from the palette, shown where it would land (on top of others). */}
+      {preview && previewMatrix && <CharmMesh type={preview.type} matrix={previewMatrix} selected={false} />}
     </>
   )
 }
@@ -394,21 +398,20 @@ function OrthoViewCamera({
 }
 
 interface CharmMeshProps {
-  charm: PlacedCharm
-  nailScale: THREE.Vector3
+  type: CharmType
+  /** Final world transform, already stacked on any charms below. */
+  matrix: THREE.Matrix4
   selected: boolean
   /** Left out for the drag preview, which isn't interactive. */
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }
 
-function CharmMesh({ charm, nailScale, selected, onPointerDown }: CharmMeshProps) {
-  const matrix = useMemo(() => charmMatrix(charm, nailScale), [charm, nailScale])
+function CharmMesh({ type, matrix, selected, onPointerDown }: CharmMeshProps) {
   return (
     <mesh
-      geometry={charmGeometry(charm.type)}
+      geometry={charmGeometry(type)}
       matrix={matrix}
       matrixAutoUpdate={false}
-      userData={{ charmId: charm.id }}
       {...(onPointerDown
         ? {
             onPointerDown,
@@ -417,7 +420,7 @@ function CharmMesh({ charm, nailScale, selected, onPointerDown }: CharmMeshProps
           }
         : { raycast: () => null })}
     >
-      <CharmMaterial type={charm.type} selected={selected} />
+      <CharmMaterial type={type} selected={selected} />
     </mesh>
   )
 }

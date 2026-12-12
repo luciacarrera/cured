@@ -38,6 +38,8 @@ interface DesignState {
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
   updateCharm: (finger: FingerId, id: string, patch: Partial<PlacedCharm>) => void
+  /** Move a charm to the top of its nail's stack (last in the list), e.g. when it's picked up. */
+  raiseCharm: (finger: FingerId, id: string) => void
   removeCharm: (finger: FingerId, id: string) => void
   selectCharm: (id: string | null) => void
   clearFinger: (finger: FingerId) => void
@@ -177,6 +179,14 @@ export const useDesign = create<DesignState>()(
             },
           }),
         ),
+      raiseCharm: (finger, id) =>
+        set((s) => {
+          const list = s.designs[finger]
+          const i = list.findIndex((c) => c.id === id)
+          if (i === -1 || i === list.length - 1) return {}
+          const raised = [...list.slice(0, i), ...list.slice(i + 1), list[i]]
+          return edit(s, { designs: { ...s.designs, [finger]: raised } })
+        }),
       removeCharm: (finger, id) =>
         set((s) =>
           edit(
