@@ -89,7 +89,7 @@ export function NailEditor({ finger, nail }: Props) {
   }
 
   const tapAdd = (type: CharmType) => {
-    const hit = centerHit.fn?.()
+    const hit = centerHit.fn?.({ type, spin: 0, scale: 1 })
     if (hit) addCharm(finger, type, hit.position, hit.normal)
   }
 
@@ -97,7 +97,7 @@ export function NailEditor({ finger, nail }: Props) {
   const dropAt = (type: CharmType, x: number, y: number) => {
     // Let go over the panel itself: don't place it on the nail hidden behind.
     if (document.elementFromPoint(x, y)?.closest(`#${PANEL_ID}`)) return
-    const hit = screenHit.fn?.(x, y)
+    const hit = screenHit.fn?.(x, y, { type, spin: 0, scale: 1 })
     if (hit) addCharm(finger, type, hit.position, hit.normal)
     else flash('Drop the charm right on the nail')
   }

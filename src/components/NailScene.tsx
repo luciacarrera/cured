@@ -10,7 +10,9 @@ import {
 import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
 import { charmDef, charmGeometry } from '../three/charms'
+import type { CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
+import { buildCuticle } from '../three/cuticle'
 import { charmMatrix, hitToLocal, type SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
@@ -47,36 +49,50 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
   const L = nail.length * scale.z
   const H = nail.height * scale.y
 
+  // Skin around the nail: one shape, a wall round the cuticle and sides flowing into the
+  // nail bed. Cached per nail size, so it isn't disposed here.
+  const cuticle = useMemo(() => buildCuticle(nail, scale), [nail, scale])
+
   const nailRef = useRef<THREE.Mesh>(null)
   const { camera, gl, controls } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
 
   // --- raycasting helpers -------------------------------------------------
-  const castFromNdc = (ndc: THREE.Vector2): SurfaceHit | null => {
+  /** Straight down onto the nail at world x/z. */
+  const castDown = (x: number, z: number): SurfaceHit | null => {
+    const mesh = nailRef.current
+    if (!mesh) return null
+    raycaster.set(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0))
+    const hit = raycaster.intersectObject(mesh, false)[0]
+    return hit ? hitToLocal(hit, raycaster.ray) : null
+  }
+  /** Keep a charm inside the cuticle wall (it may touch it, never cross it) and off the bed. */
+  const fit = (hit: SurfaceHit | null, charm?: CharmShape): SurfaceHit | null => {
+    if (!hit || !cuticle || !charm) return hit
+    const c = cuticle.constrain(charm, hit, castDown)
+    if (c === 'ok') return hit
+    return c === 'blocked' ? null : c
+  }
+  const castFromNdc = (ndc: THREE.Vector2, charm?: CharmShape): SurfaceHit | null => {
     const mesh = nailRef.current
     if (!mesh) return null
     raycaster.setFromCamera(ndc, camera)
     const hit = raycaster.intersectObject(mesh, false)[0]
-    return hit ? hitToLocal(hit, raycaster.ray) : null
+    return fit(hit ? hitToLocal(hit, raycaster.ray) : null, charm)
   }
-  const castFromClient = (x: number, y: number) => {
+  const castFromClient = (x: number, y: number, charm?: CharmShape) => {
     const r = gl.domElement.getBoundingClientRect()
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null
     return castFromNdc(
       new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1),
+      charm,
     )
   }
 
   useEffect(() => {
     screenHit.fn = castFromClient
-    centerHit.fn = () => {
-      const mesh = nailRef.current
-      if (!mesh) return null
-      // Straight down onto the nail, a little toward the cuticle from centre.
-      raycaster.set(new THREE.Vector3(0, 100, L * 0.08), new THREE.Vector3(0, -1, 0))
-      const hit = raycaster.intersectObject(mesh, false)[0]
-      return hit ? hitToLocal(hit, raycaster.ray) : null
-    }
+    // Straight down onto the nail, a little toward the cuticle from centre.
+    centerHit.fn = (charm) => fit(castDown(0, L * 0.08), charm)
     return () => {
       if (screenHit.fn === castFromClient) screenHit.fn = null
       centerHit.fn = null
@@ -90,7 +106,8 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
     const ctrl = controls as unknown as { enabled: boolean } | null
     if (ctrl) ctrl.enabled = false
     const move = (ev: PointerEvent) => {
-      const hit = castFromClient(ev.clientX, ev.clientY)
+      // Pushing into the cuticle wall slides the charm along it.
+      const hit = castFromClient(ev.clientX, ev.clientY, charm)
       if (hit) updateCharm(finger, charm.id, hit)
     }
     const up = () => {
@@ -102,18 +119,21 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
     window.addEventListener('pointerup', up)
   }
 
-  // --- finger under the nail ----------------------------------------------
-  const finger3d = useMemo(() => {
-    const r = W * 0.36 // match the narrow cuticle end of the tip, not the free edge
-    const len = 70
-    const g = new THREE.CapsuleGeometry(r, len, 12, 32)
-    g.rotateX(Math.PI / 2)
-    g.scale(1, 0.72, 1)
-    const tipZ = L / 2 - L * 0.42 // the finger tip sits under the nail, the rest extends past
-    g.translate(0, -0.72 * r + 0.35, tipZ + r + len / 2)
-    return g
-  }, [W, L])
-  useEffect(() => () => finger3d.dispose(), [finger3d])
+  // A charm that grew or turned (controls) or was saved before the wall existed may overlap
+  // it: push it back inside, just touching. Writes only when it actually has to move.
+  // `pushed` remembers where each charm was put, so a charm that can't fully settle (a
+  // big charm in a narrow spot) is moved once rather than bounced back and forth.
+  const pushed = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!cuticle) return
+    for (const c of charms) {
+      if (pushed.current.get(c.id) === `${c.position.join()}|${c.scale}|${c.spin}`) continue
+      const fix = cuticle.constrain(c, c, castDown)
+      if (fix === 'ok' || fix === 'blocked') continue
+      pushed.current.set(c.id, `${fix.position.join()}|${c.scale}|${c.spin}`)
+      updateCharm(finger, c.id, fix)
+    }
+  }, [charms, cuticle, finger])
 
   return (
     <>
@@ -140,7 +160,7 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
         <Lightformer form="rect" intensity={1.5} position={[10, 2, -5]} rotation-y={-Math.PI / 2} scale={[20, 6, 1]} />
       </Environment>
 
-      <mesh geometry={finger3d} material={SKIN_MATERIAL} raycast={() => null} />
+      {cuticle && <mesh geometry={cuticle.skin} material={SKIN_MATERIAL} raycast={() => null} />}
 
       <mesh
         ref={nailRef}

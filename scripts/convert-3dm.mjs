@@ -2,7 +2,8 @@
 // Usage: node scripts/convert-3dm.mjs <input.3dm> <output.stl>
 // - picks the object with the most render-mesh faces (the nail, not curves / picture frames)
 // - converts model units to millimetres
-// - converts Rhino's Z-up to the app's Y-up (Rhino +Y, the free edge, becomes -Z)
+// - converts Rhino's Z-up to the app's Y-up (Rhino +Y becomes -Z; the app then turns
+//   the nail 180° about Y on load, see src/three/loadNail.ts)
 import fs from 'node:fs'
 import rhino3dm from 'rhino3dm'
 

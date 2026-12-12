@@ -184,3 +184,40 @@ export function charmGeometry(type: CharmType): THREE.BufferGeometry {
   }
   return g
 }
+
+const shapeCache = new Map<CharmType, THREE.Vector3[]>()
+
+/**
+ * A few dozen points on a charm's outer surface (mm, spin 0, scale 1): the vertices that
+ * reach furthest in each of 24 directions round it, in four height bands. Enough to tell
+ * where any part of the charm (not only its base) would touch something beside it.
+ */
+export function charmShapePoints(type: CharmType): THREE.Vector3[] {
+  let pts = shapeCache.get(type)
+  if (!pts) {
+    const pos = charmGeometry(type).getAttribute('position')
+    const verts: THREE.Vector3[] = []
+    for (let i = 0; i < pos.count; i++) verts.push(new THREE.Vector3().fromBufferAttribute(pos, i))
+    const minY = Math.min(...verts.map((v) => v.y))
+    const maxY = Math.max(...verts.map((v) => v.y))
+    const bands = 4
+    const dirs = 24
+    const picked = new Set<THREE.Vector3>()
+    for (let b = 0; b < bands; b++) {
+      const lo = minY + ((maxY - minY) * b) / bands
+      const hi = minY + ((maxY - minY) * (b + 1)) / bands
+      const band = verts.filter((v) => v.y >= lo && v.y <= hi)
+      for (let d = 0; d < dirs; d++) {
+        const a = (d / dirs) * Math.PI * 2
+        const cx = Math.cos(a)
+        const cz = Math.sin(a)
+        let best: THREE.Vector3 | null = null
+        for (const v of band) if (!best || v.x * cx + v.z * cz > best.x * cx + best.z * cz) best = v
+        if (best) picked.add(best)
+      }
+    }
+    pts = [...picked]
+    shapeCache.set(type, pts)
+  }
+  return pts
+}
