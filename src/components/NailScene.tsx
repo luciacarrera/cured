@@ -30,7 +30,10 @@ const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
   side: THREE.DoubleSide,
 })
 
-const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
+/** How close (px) to a charm's outline a touch on the nail still picks that charm. */
+const TOUCH_SLOP_PX = 20
+
+const SKIN_MATERIAL =new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
 
 export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const size = useDesign((s) => s.sizes[finger])
@@ -159,9 +162,47 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     }
   }, [gl, get, finger, updateCharm])
 
-  // --- dragging an existing charm along the surface ------------------------
+  // --- selecting and dragging an existing charm ----------------------------
+  /**
+   * Whether the current press started on a charm. The click that ends the press passes
+   * through the charm (which has no click handler) to the nail behind it, and the nail's
+   * "tapped empty nail" deselect must not undo the selection the press just made.
+   */
+  const pressedCharm = useRef(false)
+
+  /** The charm whose outline is within TOUCH_SLOP_PX of a screen point, closest first. */
+  const charmNear = (clientX: number, clientY: number): PlacedCharm | null => {
+    const rect = gl.domElement.getBoundingClientRect()
+    const cam = get().camera
+    const screenUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).normalize()
+    const toPx = (v: THREE.Vector3) => {
+      v.project(cam)
+      return new THREE.Vector2(rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height)
+    }
+    const tap = new THREE.Vector2(clientX, clientY)
+    let best: PlacedCharm | null = null
+    let bestGap = TOUCH_SLOP_PX
+    for (const c of charms) {
+      const geom = charmGeometry(c.type)
+      if (!geom.boundingSphere) geom.computeBoundingSphere()
+      const sphere = geom.boundingSphere!
+      const center = sphere.center.clone().applyMatrix4(charmMatrix(c, scale))
+      const edge = center.clone().addScaledVector(screenUp, sphere.radius * c.scale)
+      const centerPx = toPx(center)
+      const gap = tap.distanceTo(centerPx) - toPx(edge).distanceTo(centerPx)
+      if (gap < bestGap) {
+        best = c
+        bestGap = gap
+      }
+    }
+    return best
+  }
+
   const startDrag = (e: ThreeEvent<PointerEvent>, charm: PlacedCharm) => {
     e.stopPropagation()
+    // The second finger of a pinch/twist mustn't pick up (or select) another charm.
+    if (gesture.current) return
+    pressedCharm.current = true
     selectCharm(charm.id)
     setOrbit(false)
     const pointerId = e.pointerId
@@ -220,9 +261,16 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         geometry={nail.geometry}
         material={NAIL_MATERIAL}
         scale={scale}
+        onPointerDown={(e) => {
+          pressedCharm.current = false
+          if (e.pointerType !== 'touch' || gesture.current) return
+          // Fingers are imprecise: a touch just beside a charm picks that charm up.
+          const near = charmNear(e.clientX, e.clientY)
+          if (near) startDrag(e, near)
+        }}
         onClick={(e) => {
           e.stopPropagation()
-          selectCharm(null)
+          if (!pressedCharm.current) selectCharm(null)
         }}
       />
 
