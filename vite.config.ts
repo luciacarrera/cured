@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Served from https://luciacarrera.github.io/cured/ on GitHub Pages.
   base: '/cured/',
   plugins: [
@@ -29,8 +29,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The preview should revalidate its HTML so testers see the latest build.
+        navigateFallback: mode === 'pages-preview' ? null : 'index.html',
         // App code, fonts, the nail model and the hands illustration all work offline.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2,stl}'],
+        globPatterns: mode === 'pages-preview'
+          ? ['**/*.{js,css,ico,png,svg,webp,woff2,stl}']
+          : ['**/*.{js,css,html,ico,png,svg,webp,woff2,stl}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
@@ -45,4 +49,4 @@ export default defineConfig({
       ignored: ['**/*.~tmp', '**/*.3dm', '**/*.3dmbak', '**/*_embedded_files/**', '*.{jpg,jpeg,png,webp}'],
     },
   },
-})
+}))
