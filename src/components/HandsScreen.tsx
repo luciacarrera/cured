@@ -20,6 +20,7 @@ const nailCount = (n: number) => (n === 1 ? '1 nail' : `${n} nails`)
 
 export function HandsScreen({ nail }: { nail: NailBase | null }) {
   const designs = useDesign((s) => s.designs)
+  const scans = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId]?.scans : undefined)
   const sizes = useDesign((s) => s.sizes)
   const openFinger = useDesign((s) => s.openFinger)
   const clearAll = useDesign((s) => s.clearAll)
@@ -59,7 +60,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
     setBusy(true)
     setError(null)
     try {
-      const result = pendingSave ? await pendingSave() : await exportStl(designs, sizes, stlFileName(setName))
+      const result = pendingSave ? await pendingSave() : await exportStl(designs, sizes, stlFileName(setName), scans)
       setPendingSave(result.status === 'needs-tap' ? () => result.retry : null)
     } catch (e) {
       setPendingSave(null)

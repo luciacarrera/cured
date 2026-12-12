@@ -3,3 +3,7 @@ dist
 *.3dmbak
 *.local
 charm-stls
+
+# Local measurement environment
+backend/.venv/
+__pycache__/
