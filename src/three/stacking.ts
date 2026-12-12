@@ -169,7 +169,8 @@ const SPIN_STEP = 3
  * itself included, may end up lifted differently than it is now. `change(c, t)` gives the
  * charm at fraction t of the way (0 = as it is, 1 = as requested). The change is walked in
  * `steps` so it can't jump past a charm in the way, then the first blocked step is narrowed
- * down. Returns the fraction reached (1 when nothing is in the way).
+ * down. `allowed` can rule out more (the cuticle wall). Returns the fraction reached (1 when
+ * nothing is in the way).
  */
 function furthestWithoutMoving(
   charms: PlacedCharm[],
@@ -177,6 +178,7 @@ function furthestWithoutMoving(
   nailScale: THREE.Vector3,
   change: (c: PlacedCharm, t: number) => PlacedCharm,
   steps: number,
+  allowed: (c: PlacedCharm) => boolean,
 ): number {
   const i = charms.findIndex((c) => c.id === id)
   if (i === -1) return 1
@@ -190,6 +192,7 @@ function furthestWithoutMoving(
   const fits = (t: number) => {
     const trial = charms.slice()
     trial[i] = change(charms[i], t)
+    if (!allowed(trial[i])) return false
     return liftsFrom(trial, i, nailScale, below).every((lift, k) => Math.abs(lift - now[k]) < SAME_LIFT)
   }
 
@@ -215,26 +218,36 @@ function furthestWithoutMoving(
 /**
  * The size closest to `requested` that charm `id` can take without moving any charm (so a
  * charm resting on another can't grow if it would have to rise). Shrinking is always
- * allowed; growing stops where the charm would bump into a neighbour.
+ * allowed; growing stops where the charm would bump into a neighbour or anything `allowed`
+ * rules out (the cuticle wall).
  */
 export function largestScaleWithoutMoving(
   charms: PlacedCharm[],
   id: string,
   requested: number,
   nailScale: THREE.Vector3,
+  allowed: (c: PlacedCharm) => boolean = () => true,
 ): number {
   const current = charms.find((c) => c.id === id)?.scale
   if (current === undefined || requested <= current) return requested
   const span = requested - current
-  const t = furthestWithoutMoving(charms, id, nailScale, (c, t) => ({ ...c, scale: current + span * t }), span / SCALE_STEP)
+  const t = furthestWithoutMoving(
+    charms,
+    id,
+    nailScale,
+    (c, t) => ({ ...c, scale: current + span * t }),
+    span / SCALE_STEP,
+    allowed,
+  )
   return current + span * t
 }
 
 /**
  * The rotation closest to `requested` (degrees) that charm `id` can turn to without moving
- * any charm; turning stops where it would bump into a neighbour (or push one resting on it).
- * `shortest` turns the short way round (a twist); otherwise it turns straight from the
- * current angle to the requested one, as the Rotate slider does.
+ * any charm; turning stops where it would bump into a neighbour (or push one resting on it)
+ * or anything `allowed` rules out (the cuticle wall). `shortest` turns the short way round
+ * (a twist); otherwise it turns straight from the current angle to the requested one, as
+ * the Rotate slider does.
  */
 export function closestSpinWithoutMoving(
   charms: PlacedCharm[],
@@ -242,6 +255,7 @@ export function closestSpinWithoutMoving(
   requested: number,
   nailScale: THREE.Vector3,
   shortest: boolean,
+  allowed: (c: PlacedCharm) => boolean = () => true,
 ): number {
   const current = charms.find((c) => c.id === id)?.spin
   if (current === undefined) return requested
@@ -253,6 +267,7 @@ export function closestSpinWithoutMoving(
     nailScale,
     (c, t) => ({ ...c, spin: wrapSpin(current + turn * t) }),
     Math.abs(turn) / SPIN_STEP,
+    allowed,
   )
   return t === 1 ? requested : wrapSpin(current + turn * t)
 }

@@ -17,8 +17,9 @@ export interface NailBase {
 let cache: Promise<NailBase> | null = null
 
 /**
- * Loads the base nail STL once. Expected orientation (what scripts/convert-3dm.mjs
- * writes): Y up, free edge toward -Z, cuticle toward +Z, units in mm.
+ * Loads the base nail STL once (Y up, mm, as scripts/convert-3dm.mjs writes it) and
+ * turns it 180° about Y so the free edge points toward -Z and the cuticle toward +Z,
+ * where the finger is.
  * The geometry is centered in X/Z and rests on y = 0.
  */
 export function loadNail(): Promise<NailBase> {
@@ -31,6 +32,7 @@ export function loadNail(): Promise<NailBase> {
       let g = new STLLoader().parse(buf)
       g.deleteAttribute('normal')
       g = mergeVertices(g, 1e-4)
+      g.rotateY(Math.PI)
       g.computeBoundingBox()
       const bb = g.boundingBox!
       const c = new THREE.Vector3()

@@ -4,6 +4,7 @@ import { OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-thr
 import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
+import { buildCuticle, type CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
 import { closestSpinWithoutMoving, createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
@@ -49,6 +50,10 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const L = nail.length * scale.z
   const H = nail.height * scale.y
 
+  // Skin around the nail: one shape, a wall round the cuticle and sides flowing into the
+  // nail bed. Cached per nail size, so it isn't disposed here.
+  const cuticle = useMemo(() => buildCuticle(nail, scale), [nail, scale])
+
   const nailRef = useRef<THREE.Mesh>(null)
   const { camera, gl, get } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
@@ -65,41 +70,57 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   }, [preview, charms, matrices, scale])
 
   // --- raycasting helpers -------------------------------------------------
-  /** The nail point under a screen point (charms in the way are handled by stacking). */
-  const castFromNdc = (ndc: THREE.Vector2): SurfaceHit | null => {
+  /** Straight down onto the nail at world x/z. */
+  const castDown = (x: number, z: number): SurfaceHit | null => {
+    const mesh = nailRef.current
+    if (!mesh) return null
+    raycaster.set(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0))
+    const hit = raycaster.intersectObject(mesh, false)[0]
+    return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
+  }
+  /** Keep a charm inside the cuticle wall (it may touch it, never cross it) and off the bed. */
+  const fit = (hit: SurfaceHit | null, charm?: CharmShape): SurfaceHit | null => {
+    if (!hit || !cuticle || !charm) return hit
+    const c = cuticle.constrain(charm, hit, castDown)
+    if (c === 'ok') return hit
+    return c === 'blocked' ? null : c
+  }
+  /**
+   * The nail point under a screen point, kept inside the cuticle wall for `charm` (charms in
+   * the way are handled by stacking).
+   */
+  const castFromNdc = (ndc: THREE.Vector2, charm?: CharmShape): SurfaceHit | null => {
     const mesh = nailRef.current
     if (!mesh) return null
     raycaster.setFromCamera(ndc, camera)
     const hit = raycaster.intersectObject(mesh, false)[0]
-    return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
+    return fit(hit ? hitToLocal(hit, raycaster.ray, mesh) : null, charm)
   }
-  const castFromClient = (x: number, y: number) => {
+  const castFromClient = (x: number, y: number, charm?: CharmShape) => {
     const r = gl.domElement.getBoundingClientRect()
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null
     return castFromNdc(
       new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1),
+      charm,
     )
   }
 
-  // Read the latest charms from the store (not this render's), so a pinch that changes size
-  // and then rotation in one move checks the rotation against the new size.
+  // Growing or turning a charm stops where it would move any charm, and where it would cross
+  // the cuticle wall (it may touch it), rather than pushing it back. Reads the latest charms
+  // from the store (not this render's), so a pinch that changes size and then rotation in
+  // one move checks the rotation against the new size.
+  const insideWall = (c: PlacedCharm) => !cuticle || cuticle.constrain(c, c, castDown) === 'ok'
   const limitScale = (id: string, requested: number) =>
-    largestScaleWithoutMoving(useDesign.getState().designs[finger], id, requested, scale)
+    largestScaleWithoutMoving(useDesign.getState().designs[finger], id, requested, scale, insideWall)
   const limitSpin = (id: string, requested: number, shortest: boolean) =>
-    closestSpinWithoutMoving(useDesign.getState().designs[finger], id, requested, scale, shortest)
+    closestSpinWithoutMoving(useDesign.getState().designs[finger], id, requested, scale, shortest, insideWall)
 
   useEffect(() => {
     screenHit.fn = castFromClient
     charmLimits.scale = limitScale
     charmLimits.spin = limitSpin
-    centerHit.fn = () => {
-      const mesh = nailRef.current
-      if (!mesh) return null
-      // Straight down onto the nail, a little toward the cuticle from centre.
-      raycaster.set(new THREE.Vector3(0, 100, L * 0.08), new THREE.Vector3(0, -1, 0))
-      const hit = raycaster.intersectObject(mesh, false)[0]
-      return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
-    }
+    // Straight down onto the nail, a little toward the cuticle from centre.
+    centerHit.fn = (charm) => fit(castDown(0, L * 0.08), charm)
     return () => {
       if (screenHit.fn === castFromClient) screenHit.fn = null
       if (charmLimits.scale === limitScale) charmLimits.scale = null
@@ -237,7 +258,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     const move = (ev: PointerEvent) => {
       // A second finger turns the drag into a pinch/twist; stop moving the charm then.
       if (ev.pointerId !== pointerId || gesture.current) return
-      const hit = castFromClient(ev.clientX, ev.clientY)
+      // Pushing into the cuticle wall slides the charm along it.
+      const hit = castFromClient(ev.clientX, ev.clientY, charm)
       if (!hit) return
       // Once it actually moves, the charm goes to the top of the stack so it climbs over the
       // others (a plain tap to select doesn't reshuffle anything).
@@ -259,18 +281,22 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     window.addEventListener('pointercancel', up)
   }
 
-  // --- finger under the nail ----------------------------------------------
-  const finger3d = useMemo(() => {
-    const r = W * 0.36 // match the narrow cuticle end of the tip, not the free edge
-    const len = 70
-    const g = new THREE.CapsuleGeometry(r, len, 12, 32)
-    g.rotateX(Math.PI / 2)
-    g.scale(1, 0.72, 1)
-    const tipZ = L / 2 - L * 0.42 // the finger tip sits under the nail, the rest extends past
-    g.translate(0, -0.72 * r + 0.35, tipZ + r + len / 2)
-    return g
-  }, [W, L])
-  useEffect(() => () => finger3d.dispose(), [finger3d])
+  // A charm saved before the wall existed may overlap it: push it back inside, just touching.
+  // (Growing and turning stop at the wall instead, see limitScale/limitSpin.) Writes only
+  // when it actually has to move.
+  // `pushed` remembers where each charm was put, so a charm that can't fully settle (a
+  // big charm in a narrow spot) is moved once rather than bounced back and forth.
+  const pushed = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (!cuticle) return
+    for (const c of charms) {
+      if (pushed.current.get(c.id) === `${c.position.join()}|${c.scale}|${c.spin}`) continue
+      const fix = cuticle.constrain(c, c, castDown)
+      if (fix === 'ok' || fix === 'blocked') continue
+      pushed.current.set(c.id, `${fix.position.join()}|${c.scale}|${c.spin}`)
+      updateCharm(finger, c.id, fix)
+    }
+  }, [charms, cuticle, finger])
 
   return (
     <>
@@ -289,7 +315,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
 
       <StudioLighting />
 
-      <mesh geometry={finger3d} material={SKIN_MATERIAL} raycast={() => null} />
+      {cuticle && <mesh geometry={cuticle.skin} material={SKIN_MATERIAL} raycast={() => null} />}
 
       <mesh
         ref={nailRef}

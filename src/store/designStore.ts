@@ -52,6 +52,18 @@ const defaultSizes = () =>
   Object.fromEntries(FINGERS.map((f) => [f.id, DEFAULT_SIZE[f.name]])) as Sizes
 const emptySaved = () => Object.fromEntries(FINGERS.map((f) => [f.id, false])) as Saved
 
+const mapValues = <T,>(o: Record<string, T>, f: (v: T) => T) =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]))
+
+/** 180° about Y in base-nail space: (x, y, z) -> (-x, y, -z). */
+const turnY = ([x, y, z]: Vec3): Vec3 => [-x, y, -z]
+const rotateSetCharms = (set: NailSet): NailSet => ({
+  ...set,
+  designs: mapValues(set.designs, (charms) =>
+    charms.map((c) => ({ ...c, position: turnY(c.position), normal: turnY(c.normal) })),
+  ) as Designs,
+})
+
 const newId = () => Math.random().toString(36).slice(2, 10)
 
 export const newSet = (name: string, sizes: Sizes = defaultSizes()): NailSet => {
@@ -210,11 +222,12 @@ export const useDesign = create<DesignState>()(
     {
       name: 'cured-design',
       storage: createJSONStorage(() => appStorage),
-      version: 2,
+      version: 3,
       partialize: (s) => ({ sets: s.sets }),
-      // v1 stored a single design at the top level. Keep it as the first set.
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Record<string, unknown>
+        let sets = (p.sets ?? {}) as Record<string, NailSet>
+        // v1 stored a single design at the top level. Keep it as the first set.
         if (version < 2) {
           const designs = { ...emptyDesigns(), ...(p.designs as Designs | undefined) }
           const hasWork = Object.values(designs).some((d) => d.length > 0)
@@ -222,9 +235,11 @@ export const useDesign = create<DesignState>()(
           const first = newSet('My first set', { ...defaultSizes(), ...(p.sizes as Sizes | undefined) })
           first.designs = designs
           first.saved = { ...emptySaved(), ...(p.saved as Saved | undefined) }
-          return { sets: { [first.id]: first } }
+          sets = { [first.id]: first }
         }
-        return p as { sets: Record<string, NailSet> }
+        // v3 turned the base nail 180° about Y. Turn saved charms with it.
+        if (version < 3) sets = mapValues(sets, rotateSetCharms)
+        return { sets }
       },
     },
   ),

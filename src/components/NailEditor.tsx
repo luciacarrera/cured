@@ -91,7 +91,7 @@ export function NailEditor({ finger, nail }: Props) {
   }
 
   const tapAdd = (type: CharmType) => {
-    const hit = centerHit.fn?.()
+    const hit = centerHit.fn?.({ type, spin: 0, scale: 1 })
     if (hit) addCharm(finger, type, hit.position, hit.normal)
   }
 
@@ -100,15 +100,17 @@ export function NailEditor({ finger, nail }: Props) {
   const [drag, setDrag] = useState<{ type: CharmType; x: number; y: number; hit: SurfaceHit | null } | null>(null)
   const overPanel = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(`#${PANEL_ID}`)
   // Over the panel the nail is hidden behind it, so it never counts as a spot on the nail.
-  const nailHitAt = (x: number, y: number) => (overPanel(x, y) ? null : (screenHit.fn?.(x, y) ?? null))
+  // Given the charm, the spot is kept inside the cuticle wall (and off the nail bed).
+  const nailHitAt = (type: CharmType, x: number, y: number) =>
+    overPanel(x, y) ? null : (screenHit.fn?.(x, y, { type, spin: 0, scale: 1 }) ?? null)
 
-  const dragMove = (type: CharmType, x: number, y: number) => setDrag({ type, x, y, hit: nailHitAt(x, y) })
+  const dragMove = (type: CharmType, x: number, y: number) => setDrag({ type, x, y, hit: nailHitAt(type, x, y) })
 
   /** A charm dragged from the palette was let go at this screen point. */
   const dropAt = (type: CharmType, x: number, y: number) => {
     setDrag(null)
     if (overPanel(x, y)) return // changed their mind: dropped back on the panel
-    const hit = nailHitAt(x, y)
+    const hit = nailHitAt(type, x, y)
     if (hit) addCharm(finger, type, hit.position, hit.normal)
     else flash('Drop the charm right on the nail')
   }
