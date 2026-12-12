@@ -3,10 +3,16 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import { mirrorCharm } from '../three/placement'
 
 type Designs = Record<FingerId, PlacedCharm[]>
 type Sizes = Record<FingerId, number>
 type Saved = Record<FingerId, boolean>
+
+export interface CopyOptions {
+  flip: boolean
+  mode: 'replace' | 'add'
+}
 
 interface DesignState {
   view: View
@@ -40,6 +46,12 @@ interface DesignState {
   updateCharm: (finger: FingerId, id: string, patch: Partial<PlacedCharm>) => void
   removeCharm: (finger: FingerId, id: string) => void
   selectCharm: (id: string | null) => void
+  /**
+   * Copy `from`'s charms onto each nail in `to`, mirrored left-right when
+   * `flip` is set, replacing or adding to what's there. Copies take the
+   * source nail's saved state.
+   */
+  copyDesign: (from: FingerId, to: FingerId[], opts: CopyOptions) => void
   clearFinger: (finger: FingerId) => void
   clearAll: () => void
 }
@@ -198,6 +210,20 @@ export const useDesign = create<DesignState>()(
           ),
         ),
       selectCharm: (id) => set({ selectedCharmId: id }),
+      copyDesign: (from, to, { flip, mode }) =>
+        set((s) => {
+          const designs = { ...s.designs }
+          const saved = { ...s.saved }
+          for (const finger of to) {
+            if (finger === from) continue
+            const copies = s.designs[from].map((c) =>
+              flip ? mirrorCharm(c, newId()) : { ...structuredClone(c), id: newId() },
+            )
+            designs[finger] = mode === 'add' ? [...s.designs[finger], ...copies] : copies
+            saved[finger] = s.saved[from]
+          }
+          return edit(s, { designs, saved })
+        }),
       clearFinger: (finger) =>
         set((s) =>
           edit(
