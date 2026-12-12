@@ -59,7 +59,7 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
     setError(null)
     setReadyToSave(null)
     try {
-      const result = await exportStl(set.designs, set.sizes, stlFileName(set.name))
+      const result = await exportStl(set.designs, set.sizes, stlFileName(set.name), set.scans)
       if (result.status === 'needs-tap') setReadyToSave({ name: set.name, save: result.retry })
     } catch (e) {
       setError(`Couldn't download “${set.name}”. ${(e as Error).message}`)

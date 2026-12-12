@@ -36,6 +36,9 @@ export default defineConfig({
     }),
   ],
   server: {
+    proxy: {
+      '/api/scale': 'http://127.0.0.1:8792',
+    },
     watch: {
       // Reference files dropped in the project root (images, Rhino files, temp
       // files mid-save) shouldn't be watched — a locked temp file crashes Vite on Windows.

@@ -40,6 +40,9 @@ interface DesignState {
 
   openFinger: (id: FingerId) => void
   backToHands: () => void
+  openScan: () => void
+  cancelScan: () => void
+  applyScan: (finger: FingerId, scan: NonNullable<NonNullable<NailSet['scans']>[FingerId]>) => void
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
@@ -129,7 +132,7 @@ const load = (set: NailSet) => ({
 export const useDesign = create<DesignState>()(
   persist(
     (set) => ({
-      view: 'sets',
+      view: 'landing',
       activeSetId: null,
       activeFinger: null,
       selectedCharmId: null,
@@ -175,7 +178,34 @@ export const useDesign = create<DesignState>()(
             : { sets: rest }
         }),
 
-      openFinger: (id) => set({ view: 'editor', activeFinger: id, selectedCharmId: null }),
+      openFinger: (id) => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        const alreadyDesigned = active?.scans?.[id] || s.designs[id].length > 0 || s.saved[id]
+        return { view: alreadyDesigned ? 'editor' : 'scan', activeFinger: id, selectedCharmId: null }
+      }),
+      openScan: () => set({ view: 'scan', activeFinger: null, selectedCharmId: null }),
+      cancelScan: () => set((s) => ({
+        view: s.activeSetId ? 'hands' : 'landing',
+        activeFinger: null,
+      })),
+      applyScan: (finger, scan) => set((s) => {
+        if (s.view !== 'scan') return {}
+        const existing = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        if (existing?.designs[finger].length) return {}
+        const active = existing ?? newSet(nextSetName(s.sets))
+        const updated: NailSet = {
+          ...active,
+          scans: { ...active.scans, [finger]: scan },
+          saved: { ...active.saved, [finger]: false },
+          updatedAt: Date.now(),
+        }
+        return {
+          ...load(updated),
+          activeFinger: finger,
+          view: 'editor',
+          sets: { ...s.sets, [updated.id]: updated },
+        }
+      }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
       setSize: (finger, size) => set((s) => edit(s, { sizes: { ...s.sizes, [finger]: size } })),
       saveFinger: (finger) =>

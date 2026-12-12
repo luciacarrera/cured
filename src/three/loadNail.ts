@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useEffect, useState } from 'react'
+import { buildMeasuredShell, type MeasuredNail } from '../scanning/nailShell'
 import { NAIL_SIZES } from '../data/fingers'
 
 export const NAIL_URL = `${import.meta.env.BASE_URL}models/nail.stl`
@@ -12,6 +13,7 @@ export interface NailBase {
   width: number
   length: number
   height: number
+  measured?: boolean
 }
 
 let cache: Promise<NailBase> | null = null
@@ -64,8 +66,25 @@ export function useNail(): { nail: NailBase | null; error: string | null } {
 
 /** Non-uniform scale that turns the base nail into the given gel-x size. */
 export function nailScale(nail: NailBase, size: number): THREE.Vector3 {
+  if (nail.measured) return new THREE.Vector3(1, 1, 1)
   const s = NAIL_SIZES[size] ?? NAIL_SIZES[NAIL_SIZES.length - 1]
   const sx = s.width / nail.width
   const sz = s.length / nail.length
   return new THREE.Vector3(sx, sx, sz)
+}
+
+const scannedNails = new WeakMap<MeasuredNail, NailBase>()
+
+export function scannedNail(scan: MeasuredNail): NailBase {
+  const cached = scannedNails.get(scan)
+  if (cached) return cached
+  const geometry = buildMeasuredShell(scan)
+  const bounds = geometry.boundingBox!
+  const center = bounds.getCenter(new THREE.Vector3())
+  const size = bounds.getSize(new THREE.Vector3())
+  geometry.translate(-center.x, -bounds.min.y, -center.z)
+  geometry.computeBoundingBox()
+  const nail = { geometry, width: size.x, height: size.y, length: size.z, measured: true }
+  scannedNails.set(scan, nail)
+  return nail
 }

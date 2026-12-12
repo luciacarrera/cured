@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
 import { FINGERS, NAIL_SIZES } from '../data/fingers'
-import type { FingerId, PlacedCharm } from '../types'
+import type { FingerId, NailSet, PlacedCharm } from '../types'
 import { charmGeometry, merge } from './charms'
-import { loadNail, nailScale } from './loadNail'
+import { loadNail, nailScale, scannedNail } from './loadNail'
 import { charmMatrix } from './placement'
 import { saveFile, type SaveResult } from '../platform'
 
@@ -13,15 +13,19 @@ const GAP = 6 // mm between nails on the plate
 export async function buildPlate(
   designs: Record<FingerId, PlacedCharm[]>,
   sizes: Record<FingerId, number>,
+  scans: NailSet["scans"] = {},
 ): Promise<THREE.BufferGeometry> {
-  const nail = await loadNail()
-  const cellW = Math.max(...NAIL_SIZES.map((s) => s.width)) + GAP
-  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length)) + GAP
+  const base = await loadNail()
+  const measured = Object.values(scans)
+  const cellW = Math.max(...NAIL_SIZES.map((s) => s.width), ...measured.map((s) => s.width)) + GAP
+  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length)) + GAP
 
   const parts: THREE.BufferGeometry[] = []
   FINGERS.forEach((finger, i) => {
     const col = i % 5
     const row = Math.floor(i / 5)
+    const scan = scans[finger.id]
+    const nail = scan ? scannedNail(scan) : base
     const scale = nailScale(nail, sizes[finger.id])
     const offset = new THREE.Matrix4().makeTranslation(
       (col - 2) * cellW,
@@ -55,8 +59,9 @@ export async function exportStl(
   designs: Record<FingerId, PlacedCharm[]>,
   sizes: Record<FingerId, number>,
   filename = 'cured-nails.stl',
+  scans?: NailSet['scans'],
 ): Promise<SaveResult> {
-  const geometry = await buildPlate(designs, sizes)
+  const geometry = await buildPlate(designs, sizes, scans)
   geometry.rotateX(Math.PI / 2) // three.js Y-up -> slicer Z-up
   const mesh = new THREE.Mesh(geometry)
   const data = new STLExporter().parse(mesh, { binary: true }) as DataView

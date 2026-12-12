@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fingerInfo } from '../data/fingers'
 import { useDesign } from '../store/designStore'
-import type { NailBase } from '../three/loadNail'
+import { scannedNail, type NailBase } from '../three/loadNail'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
@@ -41,6 +41,8 @@ interface Props {
 
 export function NailEditor({ finger, nail }: Props) {
   const info = fingerInfo(finger)
+  const scan = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId]?.scans?.[finger] : undefined)
+  const editorNail = scan ? scannedNail(scan) : nail
   const backToHands = useDesign((s) => s.backToHands)
   const saveFinger = useDesign((s) => s.saveFinger)
   const selectedId = useDesign((s) => s.selectedCharmId)
@@ -126,7 +128,7 @@ export function NailEditor({ finger, nail }: Props) {
         onPointerMissed={() => useDesign.getState().selectCharm(null)}
         gl={{ antialias: true }}
       >
-        <NailScene finger={finger} nail={nail} mode={mode} rotateFrom={lastFixed} />
+        <NailScene finger={finger} nail={editorNail} mode={mode} rotateFrom={lastFixed} />
       </Canvas>
       {overlay}
     </section>
