@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 import type { CharmType, PlacedCharm } from '../types'
-import { charmGeometry } from './charms'
+import { charmGeometry, wrapSpin } from './charms'
 import { EMBED, charmMatrix, charmNormal } from './placement'
 
 /*
@@ -154,16 +154,68 @@ function liftsFrom(charms: PlacedCharm[], from: number, nailScale: THREE.Vector3
   return lifts
 }
 
-/** How closely (mm) lifts must match for a resize to count as moving nothing. */
+/** How closely (mm) lifts must match for a change to count as moving nothing. */
 const SAME_LIFT = 0.005
-/** Halving steps when searching for the largest size that still fits. */
-const SEARCH_STEPS = 7
+/** Most steps walked along a change before narrowing in on where it gets blocked. */
+const MAX_WALK_STEPS = 24
+/** Halving steps when narrowing in on the exact limit. */
+const SEARCH_STEPS = 6
+/** Walk step sizes: a size step and a rotation step (degrees) small enough not to skip past a charm. */
+const SCALE_STEP = 0.05
+const SPIN_STEP = 3
 
 /**
- * The size closest to `requested` that charm `id` can take without moving any charm: no
- * charm, itself included, may be lifted differently than it is now (so a charm resting on
- * another can't grow if it would have to rise). Shrinking is always allowed; growing stops
- * where the charm would bump into a neighbour.
+ * How far along a change to charm `id` it can go without moving any charm: no charm,
+ * itself included, may end up lifted differently than it is now. `change(c, t)` gives the
+ * charm at fraction t of the way (0 = as it is, 1 = as requested). The change is walked in
+ * `steps` so it can't jump past a charm in the way, then the first blocked step is narrowed
+ * down. Returns the fraction reached (1 when nothing is in the way).
+ */
+function furthestWithoutMoving(
+  charms: PlacedCharm[],
+  id: string,
+  nailScale: THREE.Vector3,
+  change: (c: PlacedCharm, t: number) => PlacedCharm,
+  steps: number,
+): number {
+  const i = charms.findIndex((c) => c.id === id)
+  if (i === -1) return 1
+
+  // Charms before this one can't be affected by changing it; stack them once.
+  const below: CharmPose[] = []
+  for (const [k, matrix] of resolveCharmMatrices(charms.slice(0, i), nailScale).entries()) {
+    below.push({ type: charms[k].type, matrix })
+  }
+  const now = liftsFrom(charms, i, nailScale, below)
+  const fits = (t: number) => {
+    const trial = charms.slice()
+    trial[i] = change(charms[i], t)
+    return liftsFrom(trial, i, nailScale, below).every((lift, k) => Math.abs(lift - now[k]) < SAME_LIFT)
+  }
+
+  const n = Math.min(MAX_WALK_STEPS, Math.max(1, Math.ceil(steps)))
+  let ok = 0
+  for (let s = 1; s <= n; s++) {
+    const t = s / n
+    if (fits(t)) {
+      ok = t
+      continue
+    }
+    let blocked = t
+    for (let k = 0; k < SEARCH_STEPS; k++) {
+      const mid = (ok + blocked) / 2
+      if (fits(mid)) ok = mid
+      else blocked = mid
+    }
+    return ok
+  }
+  return 1
+}
+
+/**
+ * The size closest to `requested` that charm `id` can take without moving any charm (so a
+ * charm resting on another can't grow if it would have to rise). Shrinking is always
+ * allowed; growing stops where the charm would bump into a neighbour.
  */
 export function largestScaleWithoutMoving(
   charms: PlacedCharm[],
@@ -171,32 +223,38 @@ export function largestScaleWithoutMoving(
   requested: number,
   nailScale: THREE.Vector3,
 ): number {
-  const i = charms.findIndex((c) => c.id === id)
-  if (i === -1) return requested
-  const current = charms[i].scale
-  if (requested <= current) return requested
+  const current = charms.find((c) => c.id === id)?.scale
+  if (current === undefined || requested <= current) return requested
+  const span = requested - current
+  const t = furthestWithoutMoving(charms, id, nailScale, (c, t) => ({ ...c, scale: current + span * t }), span / SCALE_STEP)
+  return current + span * t
+}
 
-  // Charms before this one can't be affected by its size; stack them once.
-  const below: CharmPose[] = []
-  for (const [k, matrix] of resolveCharmMatrices(charms.slice(0, i), nailScale).entries()) {
-    below.push({ type: charms[k].type, matrix })
-  }
-  const now = liftsFrom(charms, i, nailScale, below)
-  const fits = (scale: number) => {
-    const trial = charms.slice()
-    trial[i] = { ...charms[i], scale }
-    return liftsFrom(trial, i, nailScale, below).every((lift, k) => Math.abs(lift - now[k]) < SAME_LIFT)
-  }
-
-  if (fits(requested)) return requested
-  let ok = current
-  let tooBig = requested
-  for (let step = 0; step < SEARCH_STEPS; step++) {
-    const mid = (ok + tooBig) / 2
-    if (fits(mid)) ok = mid
-    else tooBig = mid
-  }
-  return ok
+/**
+ * The rotation closest to `requested` (degrees) that charm `id` can turn to without moving
+ * any charm; turning stops where it would bump into a neighbour (or push one resting on it).
+ * `shortest` turns the short way round (a twist); otherwise it turns straight from the
+ * current angle to the requested one, as the Rotate slider does.
+ */
+export function closestSpinWithoutMoving(
+  charms: PlacedCharm[],
+  id: string,
+  requested: number,
+  nailScale: THREE.Vector3,
+  shortest: boolean,
+): number {
+  const current = charms.find((c) => c.id === id)?.spin
+  if (current === undefined) return requested
+  const turn = shortest ? ((((requested - current) % 360) + 540) % 360) - 180 : requested - current
+  if (turn === 0) return requested
+  const t = furthestWithoutMoving(
+    charms,
+    id,
+    nailScale,
+    (c, t) => ({ ...c, spin: wrapSpin(current + turn * t) }),
+    Math.abs(turn) / SPIN_STEP,
+  )
+  return t === 1 ? requested : wrapSpin(current + turn * t)
 }
 
 /** Final world transforms of a nail's charms, in order, each resting on the ones before it. */

@@ -17,7 +17,11 @@ export const screenHit: { fn: Raycast | null } = { fn: null }
 export const centerHit: { fn: CenterRaycast | null } = { fn: null }
 
 /**
- * The size closest to `requested` that a charm can grow to without moving any charm on the
- * open nail (registered by the editor canvas; used by the Size slider and pinch).
+ * The closest size / rotation to the one requested that a charm can take without moving any
+ * charm on the open nail (registered by the editor canvas; used by the sliders and by
+ * pinch / twist). `shortest` turns the short way round, as a twist does.
  */
-export const scaleLimit: { fn: ((id: string, requested: number) => number) | null } = { fn: null }
+export const charmLimits: {
+  scale: ((id: string, requested: number) => number) | null
+  spin: ((id: string, requested: number, shortest: boolean) => number) | null
+} = { scale: null, spin: null }

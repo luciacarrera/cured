@@ -6,8 +6,8 @@ import { useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
-import { createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
-import { centerHit, scaleLimit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
+import { closestSpinWithoutMoving, createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
+import { centerHit, charmLimits, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId, PlacedCharm } from '../types'
 import { CharmMaterial, StudioLighting } from './CharmLook'
 
@@ -81,12 +81,17 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     )
   }
 
+  // Read the latest charms from the store (not this render's), so a pinch that changes size
+  // and then rotation in one move checks the rotation against the new size.
   const limitScale = (id: string, requested: number) =>
-    largestScaleWithoutMoving(charms, id, requested, scale)
+    largestScaleWithoutMoving(useDesign.getState().designs[finger], id, requested, scale)
+  const limitSpin = (id: string, requested: number, shortest: boolean) =>
+    closestSpinWithoutMoving(useDesign.getState().designs[finger], id, requested, scale, shortest)
 
   useEffect(() => {
     screenHit.fn = castFromClient
-    scaleLimit.fn = limitScale
+    charmLimits.scale = limitScale
+    charmLimits.spin = limitSpin
     centerHit.fn = () => {
       const mesh = nailRef.current
       if (!mesh) return null
@@ -97,7 +102,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     }
     return () => {
       if (screenHit.fn === castFromClient) screenHit.fn = null
-      if (scaleLimit.fn === limitScale) scaleLimit.fn = null
+      if (charmLimits.scale === limitScale) charmLimits.scale = null
+      if (charmLimits.spin === limitSpin) charmLimits.spin = null
       centerHit.fn = null
     }
   })
@@ -149,12 +155,12 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const g = gesture.current
       if (!g || touches.size < 2) return
       const now = pair()
-      const wanted = clampCharmScale((g.scale * now.dist) / g.dist)
-      updateCharm(finger, g.id, {
-        // Growing stops where it would push another charm (or itself) up.
-        scale: scaleLimit.fn ? scaleLimit.fn(g.id, wanted) : wanted,
-        spin: wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle)),
-      })
+      // Growing or turning stops where it would push another charm (or itself) up. Size goes
+      // first, then the turn is checked against the new size.
+      const scale = clampCharmScale((g.scale * now.dist) / g.dist)
+      updateCharm(finger, g.id, { scale: charmLimits.scale ? charmLimits.scale(g.id, scale) : scale })
+      const spin = wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle))
+      updateCharm(finger, g.id, { spin: charmLimits.spin ? charmLimits.spin(g.id, spin, true) : spin })
     }
 
     // Lifting one finger pauses the gesture; a new second finger picks it up again.
