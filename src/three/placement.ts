@@ -23,14 +23,17 @@ export interface SurfaceHit {
   normal: Vec3
 }
 
-/** Convert a raycast hit on the (scaled) nail mesh into base-nail local coordinates. */
-export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray): SurfaceHit | null {
+/**
+ * Convert a raycast hit into base-nail local coordinates. The hit can be on the (scaled)
+ * nail itself or on another charm sitting on it, so a charm can be stacked on top of one.
+ */
+export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray, nail: THREE.Object3D): SurfaceHit | null {
   if (!hit.face) return null
-  const obj = hit.object
-  const local = obj.worldToLocal(hit.point.clone())
-  const n = hit.face.normal.clone()
-  // Make sure the normal faces the viewer regardless of the STL's winding.
-  const worldN = n.clone().transformDirection(obj.matrixWorld)
-  if (worldN.dot(ray.direction) > 0) n.negate()
-  return { position: local.toArray() as Vec3, normal: n.normalize().toArray() as Vec3 }
+  const position = nail.worldToLocal(hit.point.clone())
+  const worldN = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+  // Make sure the normal faces the viewer regardless of the mesh's winding.
+  if (worldN.dot(ray.direction) > 0) worldN.negate()
+  // Back from world to the nail's local space (the inverse of the nail's normal matrix).
+  const normal = worldN.applyMatrix3(new THREE.Matrix3().getNormalMatrix(nail.matrixWorld).invert()).normalize()
+  return { position: position.toArray() as Vec3, normal: normal.toArray() as Vec3 }
 }

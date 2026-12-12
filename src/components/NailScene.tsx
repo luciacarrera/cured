@@ -51,19 +51,29 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const { camera, gl, get } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
 
+  /** The placed charms' meshes, each tagged with userData.charmId. */
+  const charmsGroup = useRef<THREE.Group>(null)
+
   // --- raycasting helpers -------------------------------------------------
-  const castFromNdc = (ndc: THREE.Vector2): SurfaceHit | null => {
+  /**
+   * The first surface under a screen point: the nail, or a placed charm in front of it, so
+   * a charm dragged over another lands on top of it instead of passing through. `exclude`
+   * is the charm being moved, which must not land on itself.
+   */
+  const castFromNdc = (ndc: THREE.Vector2, exclude?: string): SurfaceHit | null => {
     const mesh = nailRef.current
     if (!mesh) return null
+    const others = (charmsGroup.current?.children ?? []).filter((m) => m.userData.charmId !== exclude)
     raycaster.setFromCamera(ndc, camera)
-    const hit = raycaster.intersectObject(mesh, false)[0]
-    return hit ? hitToLocal(hit, raycaster.ray) : null
+    const hit = raycaster.intersectObjects([mesh, ...others], false)[0]
+    return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
   }
-  const castFromClient = (x: number, y: number) => {
+  const castFromClient = (x: number, y: number, exclude?: string) => {
     const r = gl.domElement.getBoundingClientRect()
     if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null
     return castFromNdc(
       new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1),
+      exclude,
     )
   }
 
@@ -75,7 +85,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       // Straight down onto the nail, a little toward the cuticle from centre.
       raycaster.set(new THREE.Vector3(0, 100, L * 0.08), new THREE.Vector3(0, -1, 0))
       const hit = raycaster.intersectObject(mesh, false)[0]
-      return hit ? hitToLocal(hit, raycaster.ray) : null
+      return hit ? hitToLocal(hit, raycaster.ray, mesh) : null
     }
     return () => {
       if (screenHit.fn === castFromClient) screenHit.fn = null
@@ -209,7 +219,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     const move = (ev: PointerEvent) => {
       // A second finger turns the drag into a pinch/twist; stop moving the charm then.
       if (ev.pointerId !== pointerId || gesture.current) return
-      const hit = castFromClient(ev.clientX, ev.clientY)
+      const hit = castFromClient(ev.clientX, ev.clientY, charm.id)
       if (hit) updateCharm(finger, charm.id, hit)
     }
     const up = (ev: PointerEvent) => {
@@ -274,17 +284,19 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         }}
       />
 
-      {charms.map((c) => (
-        <CharmMesh
-          key={c.id}
-          charm={c}
-          nailScale={scale}
-          selected={c.id === selectedId}
-          onPointerDown={(e) => startDrag(e, c)}
-        />
-      ))}
+      <group ref={charmsGroup}>
+        {charms.map((c) => (
+          <CharmMesh
+            key={c.id}
+            charm={c}
+            nailScale={scale}
+            selected={c.id === selectedId}
+            onPointerDown={(e) => startDrag(e, c)}
+          />
+        ))}
+      </group>
 
-      {/* A charm being dragged in from the palette, snapped to the nail under the pointer. */}
+      {/* A charm being dragged in from the palette, snapped under the pointer (nail or charm). */}
       {preview && (
         <CharmMesh
           charm={{ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1 }}
@@ -396,6 +408,7 @@ function CharmMesh({ charm, nailScale, selected, onPointerDown }: CharmMeshProps
       geometry={charmGeometry(charm.type)}
       matrix={matrix}
       matrixAutoUpdate={false}
+      userData={{ charmId: charm.id }}
       {...(onPointerDown
         ? {
             onPointerDown,
