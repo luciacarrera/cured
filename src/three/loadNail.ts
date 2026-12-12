@@ -3,6 +3,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useEffect, useState } from 'react'
 import { buildMeasuredShell, type MeasuredNail } from '../scanning/nailShell'
+import type { PlacedCharm } from '../types'
 import { NAIL_SIZES } from '../data/fingers'
 
 export const NAIL_URL = `${import.meta.env.BASE_URL}models/nail.stl`
@@ -87,4 +88,30 @@ export function scannedNail(scan: MeasuredNail): NailBase {
   const nail = { geometry, width: size.x, height: size.y, length: size.z, measured: true }
   scannedNails.set(scan, nail)
   return nail
+}
+
+/** Keep decorations on the surface when the free edge moves or narrows. */
+export function reprojectScannedCharms(
+  charms: PlacedCharm[], previous: MeasuredNail, next: MeasuredNail,
+): PlacedCharm[] {
+  if (!charms.length) return charms
+  const oldLength = previous.length + (previous.tip?.extension ?? 0)
+  const nail = scannedNail(next)
+  const mesh = new THREE.Mesh(nail.geometry)
+  const ray = new THREE.Raycaster()
+  return charms.map((charm) => {
+    const [x, , z] = charm.position
+    const along = oldLength / 2 - z
+    const newZ = nail.length / 2 - Math.min(nail.length - 0.1, Math.max(0.1, along))
+    const origin = new THREE.Vector3(x, nail.height + 1, newZ)
+    const down = new THREE.Vector3(0, -1, 0)
+    // Move inward if the old position falls outside a narrower tip.
+    for (const fraction of [1, 0.85, 0.65, 0.4, 0]) {
+      origin.x = x * fraction
+      ray.set(origin, down)
+      const hit = ray.intersectObject(mesh)[0]
+      if (hit?.face) return { ...charm, position: hit.point.toArray(), normal: hit.face.normal.toArray() }
+    }
+    return charm
+  })
 }

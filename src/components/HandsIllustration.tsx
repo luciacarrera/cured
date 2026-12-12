@@ -31,6 +31,8 @@ interface Props {
   designs: Record<FingerId, PlacedCharm[]>
   nail: NailBase | null
   onSelect: (id: FingerId) => void
+  assignMode?: boolean
+  disabledFingers?: string[]
   /** Lines of text drawn between the hands (hidden on small screens, where it would be tiny). */
   hint?: string[]
   /** Copy mode: the nail being copied (if picked yet) and the nails it will be copied onto. */
@@ -64,6 +66,8 @@ export function HandsIllustration({
   designs,
   nail,
   onSelect,
+  assignMode = false,
+  disabledFingers = [],
   hint,
   copy,
   onLongPress,
@@ -98,6 +102,7 @@ export function HandsIllustration({
 
   const ariaLabel = (id: FingerId, label: string) => {
     const name = label.toLowerCase()
+    if (assignMode) return `Assign scan to ${name}`
     if (!copy) return `Design ${name} nail`
     if (!copy.source) return `Copy from ${name} nail`
     if (id === copy.source) return `${label} nail, being copied`
@@ -183,6 +188,7 @@ export function HandsIllustration({
         const charms = designs[id] ?? []
         const on = active === id
         const isSource = copy?.source === id
+        const disabled = disabledFingers.includes(id)
         const isTarget = copy?.targets.includes(id) ?? false
         return (
           <g
@@ -190,7 +196,8 @@ export function HandsIllustration({
             transform={`translate(${s.cx} ${s.cy}) rotate(${s.angle})`}
             className="cursor-pointer outline-none"
             role="button"
-            tabIndex={0}
+            tabIndex={disabled ? -1 : 0}
+            aria-disabled={disabled || undefined}
             aria-label={ariaLabel(id, label)}
             aria-pressed={copy?.source ? (isSource ? undefined : isTarget) : undefined}
             onPointerEnter={() => setActive(id)}
@@ -215,12 +222,12 @@ export function HandsIllustration({
                 swallowClick.current = false
                 return
               }
-              onSelect(id)
+              if (!disabled) onSelect(id)
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                onSelect(id)
+                if (!disabled) onSelect(id)
               }
             }}
           >
@@ -284,6 +291,13 @@ export function HandsIllustration({
               {line}
             </tspan>
           ))}
+        </text>
+      )}
+      {assignMode && active && (
+        <text x={HINT_X} y={-DROP + 42} textAnchor="middle" fill="#1b2a4a"
+          fontSize={32} fontWeight={700} className="capitalize" pointerEvents="none">
+          {FINGERS.find(({ id }) => id === active)?.label}
+          {disabledFingers.includes(active) ? ' · has charms' : ''}
         </text>
       )}
     </svg>

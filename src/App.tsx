@@ -4,11 +4,10 @@ import { LoadingScreen } from './components/LoadingScreen'
 import { useAppReady } from './hooks/useAppReady'
 import { NailEditor } from './components/NailEditor'
 import { SetsScreen } from './components/SetsScreen'
-import { FINGERS } from './data/fingers'
+import { HandsIllustration } from './components/HandsIllustration'
 import type { MeasuredNail } from './scanning/nailShell'
 import { useDesign } from './store/designStore'
 import { useNail } from './three/loadNail'
-import type { FingerId } from './types'
 
 const Scanner = lazy(() => import('./scanning/Scanner'))
 const primary = 'y2k-gloss rounded-full px-6 py-3 font-display font-semibold disabled:opacity-50'
@@ -22,7 +21,7 @@ export default function App() {
   const cancelScan = useDesign((s) => s.cancelScan)
   const backToSets = useDesign((s) => s.backToSets)
   const [draft, setDraft] = useState<MeasuredNail | null>(null)
-  const [finger, setFinger] = useState<FingerId | ''>('')
+  const designs = useDesign((s) => s.designs)
   const { nail, error } = useNail()
   const ready = useAppReady(nail !== null || error !== null)
 
@@ -50,36 +49,29 @@ export default function App() {
           <div hidden={draft !== null}>
             <Suspense fallback={<p>Loading scanner…</p>}>
               <Scanner onUseScan={(scan) => {
-                setFinger(activeFinger ?? '')
                 setDraft(scan)
               }} onCancel={cancelScan} />
             </Suspense>
           </div>
           {draft && (
-            <main className="grid min-h-full place-items-center p-6">
-              <form className="y2k-glass grid w-full max-w-md gap-4 rounded-3xl p-6" onSubmit={(event) => {
-                event.preventDefault()
-                if (!finger) return
-                applyScan(finger, draft)
-                setDraft(null)
-              }}>
-                <h2 className="font-display text-2xl font-bold">Assign your scanned nail</h2>
-                <p>{draft.length.toFixed(2)} mm long · {draft.width.toFixed(2)} mm wide</p>
-                <label className="grid gap-2">
-                  Which finger did you scan?
-                  <select className="rounded-xl border border-chrome bg-white p-2" required
-                    value={finger} onChange={(event) => setFinger(event.target.value as FingerId | '')}>
-                    <option value="">Select a finger</option>
-                    {FINGERS.map(({ id, label }) => (
-                      <option key={id} value={id} disabled={Boolean(activeSet?.designs[id].length)}>
-                        {label}{activeSet?.designs[id].length ? ' (has charms)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button className={primary} disabled={!finger}>Continue to design</button>
-                <button type="button" className="underline" onClick={() => setDraft(null)}>Back to measurements</button>
-              </form>
+            <main className="mx-auto flex min-h-full max-w-5xl flex-col items-center px-3 pt-6 text-center">
+              <h2 className="font-display text-3xl font-bold">Which finger did you scan?</h2>
+              <p className="mt-2">{draft.length.toFixed(2)} mm long · {draft.width.toFixed(2)} mm wide</p>
+              <button type="button" className="mt-3 underline" onClick={() => setDraft(null)}>Back to measurements</button>
+              <div className="mt-4 flex min-h-[15rem] w-full flex-1 flex-col justify-end">
+                <HandsIllustration
+                  designs={designs}
+                  nail={nail}
+                  assignMode
+                  disabledFingers={activeSet ? Object.keys(activeSet.designs).filter(
+                    (id) => activeSet.designs[id as keyof typeof designs].length > 0,
+                  ) : []}
+                  onSelect={(id) => {
+                    applyScan(id, draft)
+                    setDraft(null)
+                  }}
+                />
+              </div>
             </main>
           )}
         </div>

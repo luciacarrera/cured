@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fingerInfo } from '../data/fingers'
 import { useDesign } from '../store/designStore'
+import { TIP_SHAPES, type TipShape } from '../scanning/nailShell'
 import { scannedNail, type NailBase } from '../three/loadNail'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId } from '../types'
@@ -42,6 +43,7 @@ interface Props {
 export function NailEditor({ finger, nail }: Props) {
   const info = fingerInfo(finger)
   const scan = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId]?.scans?.[finger] : undefined)
+  const setTip = useDesign((s) => s.setTip)
   const editorNail = scan ? scannedNail(scan) : nail
   const backToHands = useDesign((s) => s.backToHands)
   const saveFinger = useDesign((s) => s.saveFinger)
@@ -254,6 +256,35 @@ export function NailEditor({ finger, nail }: Props) {
           </button>
         </div>
       </header>
+
+      {scan && (
+        <details className="mx-4 mt-2 rounded-2xl border border-chrome bg-white/70 px-3 py-2 sm:mx-6">
+          <summary className="cursor-pointer font-semibold">Tip shape &amp; length</summary>
+          <div className="flex flex-wrap items-end gap-3 pt-2 text-sm">
+            <label className="grid gap-1">
+              Tip shape
+              <select aria-label="Tip shape" className="rounded-lg border border-chrome bg-white px-2 py-1"
+                value={scan.tip?.extension ? scan.tip.shape : ''}
+                onChange={(event) => {
+                  const shape = event.target.value as TipShape | ''
+                  setTip(finger, { shape: shape || 'soft-square', extension: shape ? scan.tip?.extension || 3 : 0 })
+                }}>
+                <option value="">Scanned tip</option>
+                {Object.entries(TIP_SHAPES).map(([shape, label]) => <option key={shape} value={shape}>{label}</option>)}
+              </select>
+            </label>
+            <label className="grid grow gap-1">
+              Added length <span className="tabular-nums">+{(scan.tip?.extension ?? 0).toFixed(1)} mm</span>
+              <input type="range" aria-label="Added length in millimeters" min={0} max={12} step={0.5} value={scan.tip?.extension ?? 0}
+                onChange={(event) => setTip(finger, {
+                  shape: scan.tip?.shape ?? 'soft-square',
+                  extension: Number(event.target.value),
+                })} />
+            </label>
+            <span className="tabular-nums">{editorNail.length.toFixed(2)} mm total</span>
+          </div>
+        </details>
+      )}
 
       <main className="relative flex min-h-0 flex-1 flex-col gap-3 p-4 sm:flex-row sm:px-6">
         {pane(

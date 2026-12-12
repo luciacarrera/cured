@@ -3,6 +3,8 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import type { NailTip } from '../scanning/nailShell'
+import { reprojectScannedCharms } from '../three/loadNail'
 import { mirrorCharm } from '../three/placement'
 
 type Designs = Record<FingerId, PlacedCharm[]>
@@ -43,6 +45,7 @@ interface DesignState {
   openScan: () => void
   cancelScan: () => void
   applyScan: (finger: FingerId, scan: NonNullable<NonNullable<NailSet['scans']>[FingerId]>) => void
+  setTip: (finger: FingerId, tip: NailTip) => void
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
@@ -207,6 +210,25 @@ export const useDesign = create<DesignState>()(
         }
       }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
+      setTip: (finger, tip) => set((s) => {
+        const id = s.activeSetId
+        const active = id ? s.sets[id] : undefined
+        const original = active?.scans?.[finger]
+        if (!id || !active || !original ||
+          (original.tip?.shape === tip.shape && original.tip.extension === tip.extension)) return {}
+        const scan = { ...original, tip }
+        const designs = {
+          ...s.designs,
+          [finger]: reprojectScannedCharms(s.designs[finger], original, scan),
+        }
+        return {
+          designs,
+          sets: {
+            ...s.sets,
+            [id]: { ...active, designs, scans: { ...active.scans, [finger]: scan }, updatedAt: Date.now() },
+          },
+        }
+      }),
       setSize: (finger, size) => set((s) => edit(s, { sizes: { ...s.sizes, [finger]: size } })),
       saveFinger: (finger) =>
         set((s) =>

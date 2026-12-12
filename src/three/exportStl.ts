@@ -18,7 +18,7 @@ export async function buildPlate(
   const base = await loadNail()
   const measured = Object.values(scans)
   const cellW = Math.max(...NAIL_SIZES.map((s) => s.width), ...measured.map((s) => s.width)) + GAP
-  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length)) + GAP
+  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length + (s.tip?.extension ?? 0))) + GAP
 
   const parts: THREE.BufferGeometry[] = []
   FINGERS.forEach((finger, i) => {
