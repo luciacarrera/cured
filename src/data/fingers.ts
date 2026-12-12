@@ -31,3 +31,7 @@ export const NAIL_SIZES: { width: number; length: number }[] = [
 export const DEFAULT_SIZE: Record<FingerName, number> = {
   thumb: 1, index: 5, middle: 3, ring: 6, pinky: 9,
 }
+
+/** The same finger on the other hand: L-index <-> R-index. */
+export const otherHandFinger = (id: FingerId): FingerId =>
+  `${id.startsWith('L') ? 'R' : 'L'}${id.slice(1)}` as FingerId

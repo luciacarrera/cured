@@ -14,6 +14,13 @@ export interface CharmDef {
   metalness: number
   roughness: number
   flatShading?: boolean
+  /**
+   * A line the charm is mirror-symmetric across, as built (spin 0): 'x' if
+   * flipping it left-right (x -> -x) leaves it unchanged, 'z' if flipping it
+   * tip-to-cuticle does. Mirroring a design uses this to pick the spin that
+   * makes the copy a true mirror image.
+   */
+  symmetry: 'x' | 'z'
   build: () => THREE.BufferGeometry
 }
 
@@ -162,14 +169,14 @@ export function merge(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 export const CHARMS: CharmDef[] = [
-  { type: 'pearl', label: 'Pearl', color: '#f6efe6', metalness: 0.1, roughness: 0.25, build: pearl },
-  { type: 'stud', label: 'Stud', color: '#d8b46a', metalness: 0.9, roughness: 0.25, build: stud },
-  { type: 'gem', label: 'Gem', color: '#e9a6c2', metalness: 0.2, roughness: 0.05, flatShading: true, build: gem },
-  { type: 'heart', label: 'Heart', color: '#e46a8f', metalness: 0.3, roughness: 0.3, build: heart },
-  { type: 'star', label: 'Star', color: '#d8b46a', metalness: 0.9, roughness: 0.25, build: star },
-  { type: 'bow', label: 'Bow', color: '#f2b8c9', metalness: 0.1, roughness: 0.4, build: bow },
-  { type: 'crescent', label: 'Moon', color: '#c9ccd6', metalness: 0.9, roughness: 0.2, build: crescent },
-  { type: 'flower', label: 'Flower', color: '#f7d6e0', metalness: 0.05, roughness: 0.5, build: flower },
+  { type: 'pearl', label: 'Pearl', color: '#f6efe6', metalness: 0.1, roughness: 0.25, symmetry: 'x', build: pearl },
+  { type: 'stud', label: 'Stud', color: '#d8b46a', metalness: 0.9, roughness: 0.25, symmetry: 'x', build: stud },
+  { type: 'gem', label: 'Gem', color: '#e9a6c2', metalness: 0.2, roughness: 0.05, flatShading: true, symmetry: 'x', build: gem },
+  { type: 'heart', label: 'Heart', color: '#e46a8f', metalness: 0.3, roughness: 0.3, symmetry: 'x', build: heart },
+  { type: 'star', label: 'Star', color: '#d8b46a', metalness: 0.9, roughness: 0.25, symmetry: 'x', build: star },
+  { type: 'bow', label: 'Bow', color: '#f2b8c9', metalness: 0.1, roughness: 0.4, symmetry: 'x', build: bow },
+  { type: 'crescent', label: 'Moon', color: '#c9ccd6', metalness: 0.9, roughness: 0.2, symmetry: 'z', build: crescent },
+  { type: 'flower', label: 'Flower', color: '#f7d6e0', metalness: 0.05, roughness: 0.5, symmetry: 'z', build: flower },
 ]
 
 export const charmDef = (type: CharmType) => CHARMS.find((c) => c.type === type)!

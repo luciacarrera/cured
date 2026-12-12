@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { PlacedCharm, Vec3 } from '../types'
+import { charmDef } from './charms'
 
 const UP = new THREE.Vector3(0, 1, 0)
 /** How far (mm) charms sink into the nail so they fuse when printed. */
@@ -33,4 +34,23 @@ export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray): SurfaceHit 
   const worldN = n.clone().transformDirection(obj.matrixWorld)
   if (worldN.dot(ray.direction) > 0) n.negate()
   return { position: local.toArray() as Vec3, normal: n.normalize().toArray() as Vec3 }
+}
+
+/**
+ * The same charm on the other side of the nail, as a mirror image (x -> -x).
+ * The nail is symmetric left-right, so the mirrored position still sits on its
+ * surface. Mirroring reverses the spin; charms symmetric tip-to-cuticle also
+ * need a half turn so the copy faces the mirrored way (e.g. a moon's opening).
+ */
+export function mirrorCharm(charm: PlacedCharm, id: string): PlacedCharm {
+  const [px, py, pz] = charm.position
+  const [nx, ny, nz] = charm.normal
+  const spin = charmDef(charm.type).symmetry === 'x' ? -charm.spin : 180 - charm.spin
+  return {
+    ...charm,
+    id,
+    position: [-px, py, pz],
+    normal: [-nx, ny, nz],
+    spin: ((spin % 360) + 360) % 360,
+  }
 }
