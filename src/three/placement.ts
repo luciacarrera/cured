@@ -30,8 +30,9 @@ export interface SurfaceHit {
 }
 
 /**
- * Convert a raycast hit into base-nail local coordinates. The hit can be on the (scaled)
- * nail itself or on another charm sitting on it, so a charm can be stacked on top of one.
+ * Convert a raycast hit into base-nail local coordinates. Works for a hit on any mesh
+ * (the normal goes through that mesh's own transform); placement only casts at the nail,
+ * and charms in the way are handled by stacking.ts.
  */
 export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray, nail: THREE.Object3D): SurfaceHit | null {
   if (!hit.face) return null

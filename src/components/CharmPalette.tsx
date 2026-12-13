@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { CHARMS } from '../three/charms'
 import type { CharmType } from '../types'
 import { CharmIcon } from './CharmIcon'
@@ -31,11 +31,26 @@ interface Drag {
  */
 export function CharmPalette({ onTapAdd, onDragMove, onDrop, onDragCancel }: Props) {
   const drag = useRef<Drag | null>(null)
-  /** Set right after a drag so the click that follows doesn't also add a charm. */
+  /**
+   * Set right after a drag so the click that follows doesn't also add a charm. Cleared at the
+   * next press too: iOS sends no click after a touch that moved, so it can't wait for one.
+   */
   const suppressClick = useRef(false)
+
+  // If the palette goes away mid-drag (e.g. Escape closes the panel), no pointerup reaches
+  // it, so end the drag here or the floating charm and preview would stay on screen.
+  const cancelRef = useRef(onDragCancel)
+  cancelRef.current = onDragCancel
+  useEffect(
+    () => () => {
+      if (drag.current?.dragging) cancelRef.current()
+    },
+    [],
+  )
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>, type: CharmType) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    suppressClick.current = false
     drag.current = { type, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, dragging: false }
     e.currentTarget.setPointerCapture(e.pointerId)
   }

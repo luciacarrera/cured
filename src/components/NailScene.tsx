@@ -181,7 +181,14 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const scale = clampCharmScale((g.scale * now.dist) / g.dist)
       updateCharm(finger, g.id, { scale: charmLimits.scale ? charmLimits.scale(g.id, scale) : scale })
       const spin = wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle))
-      updateCharm(finger, g.id, { spin: charmLimits.spin ? charmLimits.spin(g.id, spin, true) : spin })
+      const allowed = charmLimits.spin ? charmLimits.spin(g.id, spin, true) : spin
+      updateCharm(finger, g.id, { spin: allowed })
+      // Blocked: measure the rest of the twist from where the charm stopped. Otherwise,
+      // twisting on past the block would flip the shortest way round and swing it back.
+      if (allowed !== spin) {
+        g.spin = allowed
+        g.angle = now.angle
+      }
     }
 
     // Lifting one finger pauses the gesture; a new second finger picks it up again.
