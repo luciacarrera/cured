@@ -3,10 +3,18 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import type { NailTip } from '../scanning/nailShell'
+import { reprojectScannedCharms } from '../three/loadNail'
+import { mirrorCharm } from '../three/placement'
 
 type Designs = Record<FingerId, PlacedCharm[]>
 type Sizes = Record<FingerId, number>
 type Saved = Record<FingerId, boolean>
+
+export interface CopyOptions {
+  flip: boolean
+  mode: 'replace' | 'add'
+}
 
 interface DesignState {
   view: View
@@ -34,6 +42,10 @@ interface DesignState {
 
   openFinger: (id: FingerId) => void
   backToHands: () => void
+  openScan: () => void
+  cancelScan: () => void
+  applyScan: (finger: FingerId, scan: NonNullable<NonNullable<NailSet['scans']>[FingerId]>) => void
+  setTip: (finger: FingerId, tip: NailTip) => void
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
@@ -42,6 +54,12 @@ interface DesignState {
   raiseCharm: (finger: FingerId, id: string) => void
   removeCharm: (finger: FingerId, id: string) => void
   selectCharm: (id: string | null) => void
+  /**
+   * Copy `from`'s charms onto each nail in `to`, mirrored left-right when
+   * `flip` is set, replacing or adding to what's there. Copies take the
+   * source nail's saved state.
+   */
+  copyDesign: (from: FingerId, to: FingerId[], opts: CopyOptions) => void
   clearFinger: (finger: FingerId) => void
   clearAll: () => void
 }
@@ -119,7 +137,7 @@ const load = (set: NailSet) => ({
 export const useDesign = create<DesignState>()(
   persist(
     (set) => ({
-      view: 'sets',
+      view: 'landing',
       activeSetId: null,
       activeFinger: null,
       selectedCharmId: null,
@@ -165,8 +183,54 @@ export const useDesign = create<DesignState>()(
             : { sets: rest }
         }),
 
-      openFinger: (id) => set({ view: 'editor', activeFinger: id, selectedCharmId: null }),
+      openFinger: (id) => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        const alreadyDesigned = active?.scans?.[id] || s.designs[id].length > 0 || s.saved[id]
+        return { view: alreadyDesigned ? 'editor' : 'scan', activeFinger: id, selectedCharmId: null }
+      }),
+      openScan: () => set({ view: 'scan', activeFinger: null, selectedCharmId: null }),
+      cancelScan: () => set((s) => ({
+        view: s.activeSetId ? 'hands' : 'landing',
+        activeFinger: null,
+      })),
+      applyScan: (finger, scan) => set((s) => {
+        if (s.view !== 'scan') return {}
+        const existing = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        if (existing?.designs[finger].length) return {}
+        const active = existing ?? newSet(nextSetName(s.sets))
+        const updated: NailSet = {
+          ...active,
+          scans: { ...active.scans, [finger]: scan },
+          saved: { ...active.saved, [finger]: false },
+          updatedAt: Date.now(),
+        }
+        return {
+          ...load(updated),
+          activeFinger: finger,
+          view: 'editor',
+          sets: { ...s.sets, [updated.id]: updated },
+        }
+      }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
+      setTip: (finger, tip) => set((s) => {
+        const id = s.activeSetId
+        const active = id ? s.sets[id] : undefined
+        const original = active?.scans?.[finger]
+        if (!id || !active || !original ||
+          (original.tip?.shape === tip.shape && original.tip.extension === tip.extension)) return {}
+        const scan = { ...original, tip }
+        const designs = {
+          ...s.designs,
+          [finger]: reprojectScannedCharms(s.designs[finger], original, scan),
+        }
+        return {
+          designs,
+          sets: {
+            ...s.sets,
+            [id]: { ...active, designs, scans: { ...active.scans, [finger]: scan }, updatedAt: Date.now() },
+          },
+        }
+      }),
       setSize: (finger, size) => set((s) => edit(s, { sizes: { ...s.sizes, [finger]: size } })),
       saveFinger: (finger) =>
         set((s) =>
@@ -208,6 +272,20 @@ export const useDesign = create<DesignState>()(
           ),
         ),
       selectCharm: (id) => set({ selectedCharmId: id }),
+      copyDesign: (from, to, { flip, mode }) =>
+        set((s) => {
+          const designs = { ...s.designs }
+          const saved = { ...s.saved }
+          for (const finger of to) {
+            if (finger === from) continue
+            const copies = s.designs[from].map((c) =>
+              flip ? mirrorCharm(c, newId()) : { ...structuredClone(c), id: newId() },
+            )
+            designs[finger] = mode === 'add' ? [...s.designs[finger], ...copies] : copies
+            saved[finger] = s.saved[from]
+          }
+          return edit(s, { designs, saved })
+        }),
       clearFinger: (finger) =>
         set((s) =>
           edit(

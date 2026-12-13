@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: cured-scale
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: CURED_BIND
+        value: 0.0.0.0
+      - key: CURED_ALLOWED_ORIGINS
+        value: https://luciacarrera.github.io
