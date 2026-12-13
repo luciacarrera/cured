@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
-import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
+import type { CharmType, FingerId, NailSet, PlacedCharm, ResinColor, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import { DEFAULT_RESIN, toResin } from '../data/resinColors'
 
 type Designs = Record<FingerId, PlacedCharm[]>
 type Sizes = Record<FingerId, number>
@@ -24,8 +25,10 @@ interface DesignState {
   sizes: Sizes
   /** Fingers the user has marked as finished with "Save nail". */
   saved: Saved
+  /** Resin for the nail bodies and new charms. */
+  color: ResinColor
 
-  createSet: (name: string, sizesFrom?: string | null) => void
+  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor) => void
   openSet: (id: string) => void
   backToSets: () => void
   renameSet: (id: string, name: string) => void
@@ -52,13 +55,18 @@ const emptySaved = () => Object.fromEntries(FINGERS.map((f) => [f.id, false])) a
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 
-export const newSet = (name: string, sizes: Sizes = defaultSizes()): NailSet => {
+export const newSet = (
+  name: string,
+  sizes: Sizes = defaultSizes(),
+  color: ResinColor = DEFAULT_RESIN,
+): NailSet => {
   const now = Date.now()
   return {
     id: newId(),
     name,
     createdAt: now,
     updatedAt: now,
+    color,
     designs: emptyDesigns(),
     sizes: { ...sizes },
     saved: emptySaved(),
@@ -97,6 +105,7 @@ const load = (set: NailSet) => ({
   designs: set.designs,
   sizes: set.sizes,
   saved: set.saved,
+  color: set.color,
   view: 'hands' as View,
   activeFinger: null,
   selectedCharmId: null,
@@ -113,11 +122,12 @@ export const useDesign = create<DesignState>()(
       designs: emptyDesigns(),
       sizes: defaultSizes(),
       saved: emptySaved(),
+      color: DEFAULT_RESIN,
 
-      createSet: (name, sizesFrom) =>
+      createSet: (name, sizesFrom, color) =>
         set((s) => {
           const from = sizesFrom ? s.sets[sizesFrom] : undefined
-          const created = newSet(name.trim() || nextSetName(s.sets), from?.sizes)
+          const created = newSet(name.trim() || nextSetName(s.sets), from?.sizes, color)
           return { sets: { ...s.sets, [created.id]: created }, ...load(created) }
         }),
       openSet: (id) =>
@@ -158,16 +168,15 @@ export const useDesign = create<DesignState>()(
         set((s) =>
           edit(s, { saved: { ...s.saved, [finger]: true } }, { view: 'hands', selectedCharmId: null }),
         ),
-      addCharm: (finger, type, position, normal) => {
-        const charm: PlacedCharm = { id: newId(), type, position, normal, spin: 0, scale: 1 }
-        set((s) =>
-          edit(
+      addCharm: (finger, type, position, normal) =>
+        set((s) => {
+          const charm: PlacedCharm = { id: newId(), type, position, normal, spin: 0, scale: 1, color: s.color }
+          return edit(
             s,
             { designs: { ...s.designs, [finger]: [...s.designs[finger], charm] } },
             { selectedCharmId: charm.id },
-          ),
-        )
-      },
+          )
+        }),
       updateCharm: (finger, id, patch) =>
         set((s) =>
           edit(s, {
@@ -200,11 +209,11 @@ export const useDesign = create<DesignState>()(
     {
       name: 'cured-design',
       storage: createJSONStorage(() => appStorage),
-      version: 2,
+      version: 3,
       partialize: (s) => ({ sets: s.sets }),
-      // v1 stored a single design at the top level. Keep it as the first set.
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Record<string, unknown>
+        let p = (persisted ?? {}) as { sets?: Record<string, NailSet> } & Record<string, unknown>
+        // v1 stored a single design at the top level. Keep it as the first set.
         if (version < 2) {
           const designs = { ...emptyDesigns(), ...(p.designs as Designs | undefined) }
           const hasWork = Object.values(designs).some((d) => d.length > 0)
@@ -212,9 +221,29 @@ export const useDesign = create<DesignState>()(
           const first = newSet('My first set', { ...defaultSizes(), ...(p.sizes as Sizes | undefined) })
           first.designs = designs
           first.saved = { ...emptySaved(), ...(p.saved as Saved | undefined) }
-          return { sets: { [first.id]: first } }
+          p = { sets: { [first.id]: first } }
         }
-        return p as { sets: Record<string, NailSet> }
+        // v3 added resin colours. Everything made before then prints in white.
+        // Skip anything malformed rather than throw: a throw here fails hydration,
+        // and the next edit would overwrite every saved set with an empty library.
+        const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+        const sets = Object.fromEntries(
+          Object.entries(isObject(p.sets) ? p.sets : {})
+            .filter((entry): entry is [string, NailSet] => isObject(entry[1]))
+            .map(([id, set]) => {
+              const stored = isObject(set.designs) ? set.designs : {}
+              const designs = Object.fromEntries(
+                Object.entries({ ...emptyDesigns(), ...stored }).map(([f, charms]) => [
+                  f,
+                  Array.isArray(charms)
+                    ? charms.filter(isObject).map((c) => ({ ...c, color: toResin(c.color) }))
+                    : [],
+                ]),
+              ) as Designs
+              return [id, { ...set, color: toResin(set.color), designs }]
+            }),
+        )
+        return { sets }
       },
     },
   ),

@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import { useDesign } from '../store/designStore'
 import { charmDef, charmGeometry } from '../three/charms'
 import { nailScale, type NailBase } from '../three/loadNail'
+import { resinMaterial } from '../three/resinMaterial'
 import { charmMatrix, hitToLocal, type SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
@@ -23,21 +24,12 @@ interface Props {
   rotateFrom: FixedView
 }
 
-const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
-  color: '#fbe1da',
-  roughness: 0.18,
-  clearcoat: 1,
-  clearcoatRoughness: 0.08,
-  sheen: 0.4,
-  sheenColor: new THREE.Color('#ffd9e2'),
-  side: THREE.DoubleSide,
-})
-
 const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
 
 export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
   const size = useDesign((s) => s.sizes[finger])
   const charms = useDesign((s) => s.designs[finger])
+  const nailColor = useDesign((s) => s.color)
   const selectedId = useDesign((s) => s.selectedCharmId)
   const selectCharm = useDesign((s) => s.selectCharm)
   const updateCharm = useDesign((s) => s.updateCharm)
@@ -145,7 +137,7 @@ export function NailScene({ finger, nail, mode, rotateFrom }: Props) {
       <mesh
         ref={nailRef}
         geometry={nail.geometry}
-        material={NAIL_MATERIAL}
+        material={resinMaterial(nailColor)}
         scale={scale}
         onClick={(e) => {
           e.stopPropagation()
@@ -269,17 +261,7 @@ function CharmMesh({ charm, nailScale, selected, onPointerDown }: CharmMeshProps
       onPointerDown={onPointerDown}
       onPointerOver={() => (document.body.style.cursor = 'grab')}
       onPointerOut={() => (document.body.style.cursor = '')}
-    >
-      <meshPhysicalMaterial
-        color={def.color}
-        metalness={def.metalness}
-        roughness={def.roughness}
-        flatShading={def.flatShading}
-        clearcoat={0.6}
-        emissive={selected ? '#5fb8ec' : '#000000'}
-        emissiveIntensity={selected ? 0.35 : 0}
-        side={THREE.DoubleSide}
-      />
-    </mesh>
+      material={resinMaterial(charm.color, { kind: 'charm', flatShading: def.flatShading, selected })}
+    />
   )
 }

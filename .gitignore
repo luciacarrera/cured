@@ -3,3 +3,4 @@ dist
 *.3dmbak
 *.local
 charm-stls
+*.tsbuildinfo

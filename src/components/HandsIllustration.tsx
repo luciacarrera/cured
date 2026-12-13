@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { FINGERS } from '../data/fingers'
 import { HAND_ART, NAIL_SPOTS, type NailSpot } from '../data/handArt'
-import { charmDef } from '../three/charms'
-import type { FingerId, PlacedCharm } from '../types'
+import { nailTint } from '../data/resinColors'
+import { ResinStripes, resinFill } from './ResinStripes'
+import type { FingerId, PlacedCharm, ResinColor } from '../types'
 import type { NailBase } from '../three/loadNail'
 
 /**
@@ -29,6 +30,8 @@ export function previewPoint(c: PlacedCharm, s: NailSpot, nail: NailBase) {
 
 interface Props {
   designs: Record<FingerId, PlacedCharm[]>
+  /** Resin the nail bodies are printed in. */
+  nailColor: ResinColor
   nail: NailBase | null
   onSelect: (id: FingerId) => void
   /** Lines of text drawn between the hands (hidden on small screens, where it would be tiny). */
@@ -48,7 +51,9 @@ const PAD = 12
  */
 const DROP = 230
 
-export function HandsIllustration({ designs, nail, onSelect, hint }: Props) {
+export function HandsIllustration({ designs, nailColor, nail, onSelect, hint }: Props) {
+  const stripes = `${useId()}-stripes`
+  const tint = nailTint(nailColor, `url(#${stripes})`)
   const [active, setActive] = useState<FingerId | null>(null)
   const clear = (id: FingerId) => setActive((a) => (a === id ? null : a))
 
@@ -59,6 +64,7 @@ export function HandsIllustration({ designs, nail, onSelect, hint }: Props) {
       preserveAspectRatio="xMidYMax meet"
     >
       <defs>
+        <ResinStripes id={stripes} period={2.5} />
         <filter id="hand-shadow" x="-10%" y="-10%" width="120%" height="120%">
           <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="#3a9ad9" floodOpacity="0.22" />
         </filter>
@@ -96,6 +102,7 @@ export function HandsIllustration({ designs, nail, onSelect, hint }: Props) {
           >
             {/* generous, invisible hit area */}
             <ellipse rx={s.rx + HIT_PAD_X} ry={s.ry + HIT_PAD_Y} fill="transparent" />
+            {tint && <ellipse rx={s.rx} ry={s.ry} {...tint} />}
             <ellipse
               rx={s.rx + 2}
               ry={s.ry + 2}
@@ -115,7 +122,7 @@ export function HandsIllustration({ designs, nail, onSelect, hint }: Props) {
                     cx={p.x}
                     cy={p.y}
                     r={2.4 * c.scale}
-                    fill={charmDef(c.type).color}
+                    fill={resinFill(c.color, stripes)}
                     stroke="#8a5a4a"
                     strokeOpacity={0.4}
                     strokeWidth={0.5}
