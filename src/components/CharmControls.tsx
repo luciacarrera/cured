@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
 import { useDesign } from '../store/designStore'
-import { charmDef } from '../three/charms'
+import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
+import { charmLimits } from '../three/viewRegistry'
 import type { FingerId } from '../types'
 import { CharmIcon } from './CharmIcon'
+
+const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
 export function CharmControls({ finger }: { finger: FingerId }) {
   const selectedId = useDesign((s) => s.selectedCharmId)
@@ -38,15 +41,20 @@ export function CharmControls({ finger }: { finger: FingerId }) {
         <CharmIcon type={charm.type} className="h-6 w-6" />
         {charmDef(charm.type).label}
       </span>
+      {HAS_TOUCH && <p className="text-xs text-navy-500">Pinch to resize, twist to rotate.</p>}
       <label className="flex items-center justify-between gap-2">
         Size
         <input
           type="range"
-          min={0.4}
-          max={2.5}
+          min={CHARM_SCALE_MIN}
+          max={CHARM_SCALE_MAX}
           step={0.05}
           value={charm.scale}
-          onChange={(e) => updateCharm(finger, charm.id, { scale: Number(e.target.value) })}
+          onChange={(e) => {
+            const wanted = Number(e.target.value)
+            // Growing stops where it would push another charm (or itself) up.
+            updateCharm(finger, charm.id, { scale: charmLimits.scale ? charmLimits.scale(charm.id, wanted) : wanted })
+          }}
           className="w-32 accent-baby-500"
         />
       </label>
@@ -58,7 +66,11 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={360}
           step={1}
           value={charm.spin}
-          onChange={(e) => updateCharm(finger, charm.id, { spin: Number(e.target.value) })}
+          onChange={(e) => {
+            const wanted = Number(e.target.value)
+            // Turning stops where it would push another charm (or itself) up.
+            updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, wanted, false) : wanted })
+          }}
           className="w-32 accent-baby-500"
         />
       </label>
