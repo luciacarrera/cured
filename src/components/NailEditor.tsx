@@ -121,7 +121,7 @@ export function NailEditor({ finger, nail }: Props) {
 
   const pane = (mode: ViewMode, title: string, overlay?: ReactNode) => (
     <section className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-chrome bg-gradient-to-b from-white to-baby-50 shadow-[inset_0_2px_12px_rgb(58_154_217_/_0.15)]">
-      <span className="pointer-events-none absolute left-4 top-3 z-10 font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
+      <span className="pointer-events-none absolute right-4 top-3 z-10 text-right font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
         {title}
       </span>
       <Canvas
@@ -149,7 +149,7 @@ export function NailEditor({ finger, nail }: Props) {
         // Escape closes the panel, unless it's being used to deselect a charm.
         if (e.key === 'Escape' && !selectedId) setPanelOpen(false)
       }}
-      className="y2k-glass absolute bottom-3 right-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
+      className="y2k-glass absolute bottom-3 left-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-3">
         <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
@@ -188,7 +188,7 @@ export function NailEditor({ finger, nail }: Props) {
       aria-expanded={false}
       aria-controls={PANEL_ID}
       title="Show charms"
-      className="y2k-gloss absolute right-3 top-3 z-20 flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
+      className="y2k-gloss absolute left-3 top-3 z-20 flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
     >
       <span aria-hidden className="text-navy-600">
         ✦
@@ -201,7 +201,7 @@ export function NailEditor({ finger, nail }: Props) {
     <div
       role="radiogroup"
       aria-label="Camera view"
-      className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1"
+      className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1"
     >
       {VIEWS.map((v) => {
         const active = v.mode === view
