@@ -1,22 +1,23 @@
-import { useEffect } from 'react'
+import { useEffect, useId, type CSSProperties } from 'react'
 import { useDesign } from '../store/designStore'
-import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
+import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, clampCharmScale, wrapSpin } from '../three/charms'
 import { charmLimits } from '../three/viewRegistry'
-import type { FingerId } from '../types'
-import { CharmIcon } from './CharmIcon'
+import type { FingerId, PlacedCharm } from '../types'
 import { ResinMenu } from './ResinPicker'
 
 const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
-export function CharmControls({ finger }: { finger: FingerId }) {
-  const selectedId = useDesign((s) => s.selectedCharmId)
-  const charm = useDesign((s) => s.designs[finger].find((c) => c.id === selectedId))
+/** How far one tap of − / + moves each slider. */
+const SCALE_STEP = 0.1
+const SPIN_STEP = 5
+
+/** The settings of the charm being edited: size, rotation, colour and remove. */
+export function CharmControls({ finger, charm }: { finger: FingerId; charm: PlacedCharm }) {
   const updateCharm = useDesign((s) => s.updateCharm)
   const removeCharm = useDesign((s) => s.removeCharm)
   const selectCharm = useDesign((s) => s.selectCharm)
 
   useEffect(() => {
-    if (!charm) return
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return
       // An open menu (e.g. the colour picker) owns the keyboard too.
@@ -28,55 +29,42 @@ export function CharmControls({ finger }: { finger: FingerId }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [charm, finger, removeCharm, selectCharm])
+  }, [charm.id, finger, removeCharm, selectCharm])
 
-  if (!charm) {
-    return (
-      <p className="text-sm text-navy-500">
-        Drag a charm onto the nail. Click a placed charm to select it, drag it to move.
-      </p>
-    )
+  // Growing or turning stops where it would push another charm (or itself) up.
+  const setScale = (wanted: number) => {
+    const scale = clampCharmScale(Math.round(wanted * 100) / 100)
+    updateCharm(finger, charm.id, { scale: charmLimits.scale ? charmLimits.scale(charm.id, scale) : scale })
+  }
+  /** `shortest` turns the short way round (a 5° step across 0°/360°), not back through the circle. */
+  const setSpin = (spin: number, shortest = false) => {
+    updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, spin, shortest) : spin })
   }
 
   return (
-    <div className="flex flex-col gap-3 text-sm text-navy-600">
-      <span className="flex items-center gap-2 font-medium">
-        <CharmIcon type={charm.type} className="h-6 w-6" />
-        {charmDef(charm.type).label}
-      </span>
+    <div className="flex flex-col gap-4 text-sm text-navy-600">
       {HAS_TOUCH && <p className="text-xs text-navy-500">Pinch to resize, twist to rotate.</p>}
-      <label className="flex items-center justify-between gap-2">
-        Size
-        <input
-          type="range"
-          min={CHARM_SCALE_MIN}
-          max={CHARM_SCALE_MAX}
-          step={0.05}
-          value={charm.scale}
-          onChange={(e) => {
-            const wanted = Number(e.target.value)
-            // Growing stops where it would push another charm (or itself) up.
-            updateCharm(finger, charm.id, { scale: charmLimits.scale ? charmLimits.scale(charm.id, wanted) : wanted })
-          }}
-          className="w-32 accent-baby-500"
-        />
-      </label>
-      <label className="flex items-center justify-between gap-2">
-        Rotate
-        <input
-          type="range"
-          min={0}
-          max={360}
-          step={1}
-          value={charm.spin}
-          onChange={(e) => {
-            const wanted = Number(e.target.value)
-            // Turning stops where it would push another charm (or itself) up.
-            updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, wanted, false) : wanted })
-          }}
-          className="w-32 accent-baby-500"
-        />
-      </label>
+      <Slider
+        label="Size"
+        value={charm.scale}
+        display={`${charm.scale.toFixed(1)}×`}
+        min={CHARM_SCALE_MIN}
+        max={CHARM_SCALE_MAX}
+        step={0.05}
+        onChange={setScale}
+        onStep={(dir) => setScale(charm.scale + dir * SCALE_STEP)}
+      />
+      <Slider
+        label="Rotate"
+        value={charm.spin}
+        display={`${Math.round(charm.spin)}°`}
+        min={0}
+        max={360}
+        step={1}
+        onChange={(spin) => setSpin(spin)}
+        // The buttons turn past 0° / 360° and carry on round; the slider stops at its ends.
+        onStep={(dir) => setSpin(wrapSpin(Math.round(charm.spin) + dir * SPIN_STEP), true)}
+      />
       <div className="flex items-center justify-between gap-2">
         Colour
         <ResinMenu
@@ -88,10 +76,63 @@ export function CharmControls({ finger }: { finger: FingerId }) {
       <button
         type="button"
         onClick={() => removeCharm(finger, charm.id)}
-        className="self-start rounded-full border border-rose-300 px-4 py-2 text-rose-600 transition hover:bg-rose-50"
+        className="min-h-11 self-start rounded-full border border-rose-300 px-4 py-2 text-rose-600 transition hover:bg-rose-50"
       >
         Remove
       </button>
+    </div>
+  )
+}
+
+interface SliderProps {
+  label: string
+  value: number
+  /** The value as shown beside the label. */
+  display: string
+  min: number
+  max: number
+  step: number
+  onChange: (value: number) => void
+  /** − (-1) or + (1) was tapped. */
+  onStep: (dir: -1 | 1) => void
+}
+
+/** A full-width slider with a large thumb and − / + buttons for fine steps by touch. */
+function Slider({ label, value, display, min, max, step, onChange, onStep }: SliderProps) {
+  const labelId = useId()
+  const fill = ((value - min) / (max - min)) * 100
+  const stepButton = (dir: -1 | 1) => (
+    <button
+      type="button"
+      onClick={() => onStep(dir)}
+      aria-label={`${dir < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
+    >
+      <span aria-hidden>{dir < 0 ? '−' : '+'}</span>
+    </button>
+  )
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-baseline justify-between">
+        <span id={labelId}>{label}</span>
+        <span className="tabular-nums text-navy-500">{display}</span>
+      </div>
+      <div className="-mx-2 flex items-center">
+        {stepButton(-1)}
+        <input
+          type="range"
+          aria-labelledby={labelId}
+          aria-valuetext={display}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          style={{ '--fill': `${fill}%` } as CSSProperties}
+          className="charm-slider min-w-0 flex-1"
+        />
+        {stepButton(1)}
+      </div>
     </div>
   )
 }
