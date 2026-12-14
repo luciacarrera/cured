@@ -239,8 +239,10 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const behindNail = (e: ThreeEvent<PointerEvent>) => nearestBlocker(blockers(), e.ray) < e.distance
 
   const startDrag = (e: ThreeEvent<PointerEvent>, charm: PlacedCharm) => {
-    // A charm can only be picked up where it can be seen, not through the nail.
-    if (behindNail(e)) return
+    // A charm can only be picked up where it can be seen, not through the nail. A touch on
+    // the nail beside a charm comes here with the nail's own event: charmNear has already
+    // left out charms that can't be seen, so it isn't checked again.
+    if (e.object !== nailRef.current && behindNail(e)) return
     // While one charm is being edited, the others can't be picked up (or selected) until
     // the user exits edit mode by tapping the nail, the background, or the ×.
     const editing = useDesign.getState().selectedCharmId
