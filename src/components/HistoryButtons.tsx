@@ -20,7 +20,7 @@ function Arrow({ flip }: { flip?: boolean }) {
 
 /**
  * Undo and redo for the open set, shared by the hands screen and the editor. Also listens
- * for the keyboard shortcuts and the two/three-finger taps, and briefly says what a
+ * for the keyboard shortcuts and the two-finger swipes, and briefly says what a
  * shortcut did, since nothing on screen was pressed.
  */
 export function HistoryButtons() {

@@ -8,6 +8,7 @@ import type { SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
+import { CharmBox } from './CharmGizmo'
 import { CharmGhost } from './CharmGhost'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -138,6 +139,7 @@ export function NailEditor({ finger, nail }: Props) {
           preview={drag?.hit ? { type: drag.type, hit: drag.hit } : null}
         />
       </Canvas>
+      <CharmBox finger={finger} />
       {overlay}
     </section>
   )

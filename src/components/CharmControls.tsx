@@ -34,6 +34,7 @@ export function CharmControls({ finger }: { finger: FingerId }) {
     return (
       <p className="text-sm text-navy-500">
         Drag a charm onto the nail. Click a placed charm to select it, drag it to move.
+        {HAS_TOUCH && ' Swipe left with two fingers to undo, right to redo.'}
       </p>
     )
   }
@@ -45,7 +46,7 @@ export function CharmControls({ finger }: { finger: FingerId }) {
         {charmDef(charm.type).label}
       </span>
       {HAS_TOUCH && (
-        <p className="text-xs text-navy-500">Pinch to resize, twist to rotate. Tap with two fingers to undo.</p>
+        <p className="text-xs text-navy-500">Drag a corner of the box to resize, the round handle to rotate. Swipe left with two fingers to undo, right to redo.</p>
       )}
       <label className="flex items-center justify-between gap-2">
         Size
