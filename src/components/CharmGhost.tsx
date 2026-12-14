@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import { createPortal } from 'react-dom'
+import { useDesign } from '../store/designStore'
 import { charmGeometry } from '../three/charms'
 import type { CharmType } from '../types'
 import { CharmMaterial, StudioLighting } from './CharmLook'
@@ -20,6 +21,8 @@ interface Props {
  * the nail. Portalled: the glass panel's backdrop-filter would otherwise offset `fixed`.
  */
 export function CharmGhost({ type, x, y, hidden }: Props) {
+  // A new charm starts in the set's resin.
+  const color = useDesign((s) => s.color)
   return createPortal(
     <div
       aria-hidden
@@ -36,7 +39,7 @@ export function CharmGhost({ type, x, y, hidden }: Props) {
       >
         <StudioLighting />
         <mesh geometry={charmGeometry(type)} position={[0, -0.6, 0]}>
-          <CharmMaterial type={type} />
+          <CharmMaterial type={type} color={color} />
         </mesh>
       </Canvas>
     </div>,

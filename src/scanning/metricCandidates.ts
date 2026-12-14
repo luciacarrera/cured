@@ -134,8 +134,11 @@ async function estimateHostedScale(
         [x * photo.naturalWidth / canvas.width, y * photo.naturalHeight / canvas.height]),
     } : undefined,
   }
-  return { model: marker ? '30 mm photo marker' : 'UniDepth V2 Small', data }
+  const size = Number(result.markerSideMM) === 31.75 ? '1¼ in' : '30 mm'
+  return { model: marker ? `${size} photo marker` : 'UniDepth V2 Small', data }
 }
+
+export const isPhotoMarker = (model?: string) => Boolean(model?.endsWith(' photo marker'))
 
 export async function estimateAutomaticScale(
   source: string,

@@ -6,10 +6,11 @@ import { useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { buildCuticle, type CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
+import { resinMaterial } from '../three/resinMaterial'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
 import { closestSpinWithoutMoving, createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
 import { centerHit, charmLimits, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
-import type { CharmType, FingerId, PlacedCharm } from '../types'
+import type { CharmType, FingerId, PlacedCharm, ResinColor } from '../types'
 import { CharmMaterial, StudioLighting } from './CharmLook'
 
 interface Props {
@@ -22,16 +23,6 @@ interface Props {
   preview?: { type: CharmType; hit: SurfaceHit } | null
 }
 
-const NAIL_MATERIAL = new THREE.MeshPhysicalMaterial({
-  color: '#fbe1da',
-  roughness: 0.18,
-  clearcoat: 1,
-  clearcoatRoughness: 0.08,
-  sheen: 0.4,
-  sheenColor: new THREE.Color('#ffd9e2'),
-  side: THREE.DoubleSide,
-})
-
 /** How close (px) to a charm's outline a touch on the nail still picks that charm. */
 const TOUCH_SLOP_PX = 20
 
@@ -40,6 +31,7 @@ const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughne
 export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const size = useDesign((s) => s.sizes[finger])
   const charms = useDesign((s) => s.designs[finger])
+  const nailColor = useDesign((s) => s.color)
   const selectedId = useDesign((s) => s.selectedCharmId)
   const selectCharm = useDesign((s) => s.selectCharm)
   const updateCharm = useDesign((s) => s.updateCharm)
@@ -66,8 +58,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const previewMatrix = useMemo(() => {
     if (!preview) return null
     const below = charms.map((c, i) => ({ type: c.type, matrix: matrices[i] }))
-    return stackedMatrix({ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1 }, scale, below)
-  }, [preview, charms, matrices, scale])
+    return stackedMatrix({ id: 'preview', type: preview.type, ...preview.hit, spin: 0, scale: 1, color: nailColor }, scale, below)
+  }, [preview, charms, matrices, scale, nailColor])
 
   // --- raycasting helpers -------------------------------------------------
   /** Straight down onto the nail at world x/z. */
@@ -327,7 +319,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       <mesh
         ref={nailRef}
         geometry={nail.geometry}
-        material={NAIL_MATERIAL}
+        material={resinMaterial(nailColor)}
         scale={scale}
         onPointerDown={(e) => {
           pressedCharm.current = false
@@ -346,6 +338,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         <CharmMesh
           key={c.id}
           type={c.type}
+          color={c.color}
           matrix={matrices[i]}
           selected={c.id === selectedId}
           onPointerDown={(e) => startDrag(e, c)}
@@ -353,7 +346,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       ))}
 
       {/* A charm being dragged in from the palette, shown where it would land (on top of others). */}
-      {preview && previewMatrix && <CharmMesh type={preview.type} matrix={previewMatrix} selected={false} />}
+      {preview && previewMatrix && <CharmMesh type={preview.type} color={nailColor} matrix={previewMatrix} selected={false} />}
     </>
   )
 }
@@ -445,6 +438,8 @@ function OrthoViewCamera({
 
 interface CharmMeshProps {
   type: CharmType
+  /** Resin it's printed in. */
+  color: ResinColor
   /** Final world transform, already stacked on any charms below. */
   matrix: THREE.Matrix4
   selected: boolean
@@ -452,7 +447,7 @@ interface CharmMeshProps {
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }
 
-function CharmMesh({ type, matrix, selected, onPointerDown }: CharmMeshProps) {
+function CharmMesh({ type, color, matrix, selected, onPointerDown }: CharmMeshProps) {
   return (
     <mesh
       geometry={charmGeometry(type)}
@@ -466,7 +461,7 @@ function CharmMesh({ type, matrix, selected, onPointerDown }: CharmMeshProps) {
           }
         : { raycast: () => null })}
     >
-      <CharmMaterial type={type} selected={selected} />
+      <CharmMaterial type={type} color={color} selected={selected} />
     </mesh>
   )
 }

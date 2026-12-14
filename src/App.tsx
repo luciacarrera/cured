@@ -4,24 +4,24 @@ import { LoadingScreen } from './components/LoadingScreen'
 import { useAppReady } from './hooks/useAppReady'
 import { NailEditor } from './components/NailEditor'
 import { SetsScreen } from './components/SetsScreen'
-import { HandsIllustration } from './components/HandsIllustration'
-import type { MeasuredNail } from './scanning/nailShell'
+import { ScanComplete } from './components/ScanComplete'
+import { ScanProgress } from './components/ScanProgress'
 import { useDesign } from './store/designStore'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { useNail } from './three/loadNail'
 
 const Scanner = lazy(() => import('./scanning/Scanner'))
-const primary = 'y2k-gloss rounded-full px-6 py-3 font-display font-semibold disabled:opacity-50'
 
 export default function App() {
   const view = useDesign((s) => s.view)
   const activeFinger = useDesign((s) => s.activeFinger)
   const activeSet = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId] : undefined)
   const applyScan = useDesign((s) => s.applyScan)
-  const openScan = useDesign((s) => s.openScan)
   const cancelScan = useDesign((s) => s.cancelScan)
-  const backToSets = useDesign((s) => s.backToSets)
-  const [draft, setDraft] = useState<MeasuredNail | null>(null)
-  const designs = useDesign((s) => s.designs)
+  const redoLastScan = useDesign((s) => s.redoLastScan)
+  const finishScanning = useDesign((s) => s.finishScanning)
+  const [quitting, setQuitting] = useState(false)
+  const scanned = Object.keys(activeSet?.scans ?? {}).length
   const { nail, error } = useNail()
   const ready = useAppReady(nail !== null || error !== null)
 
@@ -33,47 +33,36 @@ export default function App() {
           {error}. Run <code>npm run convert-nail</code> or put your STL at public/models/nail.stl.
         </div>
       )}
-      {view === 'landing' ? (
-        <main className="grid h-full place-items-center overflow-y-auto p-6 text-center">
-          <section className="y2k-glass grid max-w-md justify-items-center gap-5 rounded-3xl p-8">
-            <h1 className="font-display text-6xl font-bold">
-              <span className="y2k-chrome-text" data-text="Cured">Cured</span>
-            </h1>
-            <p>Scan your nail to make a custom press-on, then decorate it and export it for 3D printing.</p>
-            <button className={primary} onClick={openScan}>Start scan</button>
-            <button className="underline" onClick={backToSets}>Saved designs</button>
-          </section>
-        </main>
-      ) : view === 'scan' ? (
+      {view === 'scan' && activeSet && activeFinger ? (
         <div className="h-full overflow-y-auto">
-          <div hidden={draft !== null}>
-            <Suspense fallback={<p>Loading scanner…</p>}>
-              <Scanner onUseScan={(scan) => {
-                setDraft(scan)
-              }} onCancel={cancelScan} />
-            </Suspense>
-          </div>
-          {draft && (
-            <main className="mx-auto flex min-h-full max-w-5xl flex-col items-center px-3 pt-6 text-center">
-              <h2 className="font-display text-3xl font-bold">Which finger did you scan?</h2>
-              <p className="mt-2">{draft.length.toFixed(2)} mm long · {draft.width.toFixed(2)} mm wide</p>
-              <button type="button" className="mt-3 underline" onClick={() => setDraft(null)}>Back to measurements</button>
-              <div className="mt-4 flex min-h-[15rem] w-full flex-1 flex-col justify-end">
-                <HandsIllustration
-                  designs={designs}
-                  nail={nail}
-                  assignMode
-                  disabledFingers={activeSet ? Object.keys(activeSet.designs).filter(
-                    (id) => activeSet.designs[id as keyof typeof designs].length > 0,
-                  ) : []}
-                  onSelect={(id) => {
-                    applyScan(id, draft)
-                    setDraft(null)
-                  }}
-                />
-              </div>
-            </main>
-          )}
+          <Suspense fallback={<p>Loading scanner…</p>}>
+            {/* Keyed by finger so each nail starts with a fresh scanner. */}
+            <Scanner
+              key={activeFinger}
+              progress={<ScanProgress finger={activeFinger} scanned={scanned} onRedo={redoLastScan} />}
+              onUseScan={(scan) => applyScan(activeFinger, scan)}
+              onCancel={() => setQuitting(true)}
+            />
+          </Suspense>
+          <ConfirmDialog
+            open={quitting}
+            title="Quit scanning?"
+            tone={scanned === 0 ? 'danger' : 'default'}
+            message={scanned === 0
+              ? "Nothing's scanned yet, so this set won't be kept."
+              : `Your ${scanned} scanned nail${scanned === 1 ? '' : 's'} will be saved. Open the set to finish scanning.`}
+            confirmLabel="Quit"
+            cancelLabel="Keep scanning"
+            onConfirm={() => {
+              setQuitting(false)
+              cancelScan()
+            }}
+            onCancel={() => setQuitting(false)}
+          />
+        </div>
+      ) : view === 'scan' && activeSet ? (
+        <div className="h-full overflow-y-auto">
+          <ScanComplete onRedoLast={redoLastScan} onDone={finishScanning} />
         </div>
       ) : view === 'sets' || !activeSet ? (
         <SetsScreen nail={nail} />

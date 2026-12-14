@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { HAND_ART } from '../data/handArt'
 import { nextSetName, sortedSets, useDesign } from '../store/designStore'
-import { exportStl, stlFileName } from '../three/exportStl'
+import { isMultiColor } from '../data/resinColors'
+import { exportStl, type ExportMode } from '../three/exportStl'
 import type { NailBase } from '../three/loadNail'
 import type { NailSet } from '../types'
 import type { SaveResult } from '../platform'
@@ -49,17 +50,17 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState<NailSet | null>(null)
   const [deleting, setDeleting] = useState<NailSet | null>(null)
-  const [downloading, setDownloading] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState<{ id: string; mode: ExportMode } | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** iPad only: the file is ready but Safari wants a fresh tap to open the share sheet. */
   const [readyToSave, setReadyToSave] = useState<{ name: string; save: () => Promise<SaveResult> } | null>(null)
 
-  const download = async (set: NailSet) => {
-    setDownloading(set.id)
+  const download = async (set: NailSet, mode: ExportMode) => {
+    setDownloading({ id: set.id, mode })
     setError(null)
     setReadyToSave(null)
     try {
-      const result = await exportStl(set.designs, set.sizes, stlFileName(set.name), set.scans)
+      const result = await exportStl(set, mode)
       if (result.status === 'needs-tap') setReadyToSave({ name: set.name, save: result.retry })
     } catch (e) {
       setError(`Couldn't download “${set.name}”. ${(e as Error).message}`)
@@ -138,8 +139,8 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
                 onOpen={() => openSet(set.id)}
                 onRename={() => setRenaming(set)}
                 onDuplicate={() => duplicateSet(set.id)}
-                onDownload={() => download(set)}
-                downloading={downloading === set.id}
+                onDownload={(mode) => download(set, mode)}
+                downloading={downloading?.id === set.id ? downloading.mode : null}
                 onDelete={() => setDeleting(set)}
               />
             </li>
@@ -153,9 +154,9 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
           mode="create"
           initialName={nextSetName(setsById)}
           sizeSources={sets}
-          onSubmit={(name, sizesFrom) => {
+          onSubmit={(name, sizesFrom, color, scan) => {
             setCreating(false)
-            createSet(name, sizesFrom)
+            createSet(name, sizesFrom, color, scan)
           }}
           onCancel={() => setCreating(false)}
         />
@@ -197,8 +198,8 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
           </span>
         </p>
         <p className="mx-auto mt-2 max-w-xs text-sm text-navy-500">
-          A set is ten press-ons, one per finger. Design each nail, then download them all as one print-ready
-          STL.
+          A set is ten press-ons, one per finger. Design each nail, then download them all as a print-ready
+          STL. Mix resin colours and you get a zip with one STL per colour.
         </p>
         <button
           type="button"
@@ -242,13 +243,39 @@ interface CardProps {
   onOpen: () => void
   onRename: () => void
   onDuplicate: () => void
-  onDownload: () => void
-  downloading: boolean
+  onDownload: (mode: ExportMode) => void
+  /** The export running for this set, if any. */
+  downloading: ExportMode | null
   onDelete: () => void
 }
 
 function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloading, onDelete }: CardProps) {
   const { done, charms } = stats(set)
+  const canDownload = !(charms === 0 || downloading || !nail)
+  const hint = charms === 0 ? 'Add a charm first' : undefined
+  const downloads: MenuItem[] = isMultiColor(set)
+    ? [
+        {
+          label: downloading === 'by-color' ? 'Preparing…' : 'Download by colour (.zip)',
+          onSelect: () => onDownload('by-color'),
+          disabled: !canDownload,
+          hint,
+        },
+        {
+          label: downloading === 'single' ? 'Preparing…' : 'Download single STL',
+          onSelect: () => onDownload('single'),
+          disabled: !canDownload,
+          hint,
+        },
+      ]
+    : [
+        {
+          label: downloading ? 'Preparing…' : 'Download STL',
+          onSelect: () => onDownload('single'),
+          disabled: !canDownload,
+          hint,
+        },
+      ]
   return (
     <article className="y2k-glass group relative flex h-full flex-col rounded-3xl transition has-[[aria-expanded=true]]:z-20 motion-safe:hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgb(58_154_217/0.25)]">
       <div className="aspect-[16/9] w-full overflow-hidden rounded-t-3xl border-b border-chrome/70 bg-gradient-to-b from-baby-50 to-baby-100/60">
@@ -276,12 +303,7 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
           { label: 'Open', onSelect: onOpen },
           { label: 'Rename', onSelect: onRename },
           { label: 'Duplicate', onSelect: onDuplicate },
-          {
-            label: downloading ? 'Preparing…' : 'Download STL',
-            onSelect: onDownload,
-            disabled: charms === 0 || downloading || !nail,
-            hint: charms === 0 ? 'Add a charm first' : undefined,
-          },
+          ...downloads,
           { label: 'Delete', onSelect: onDelete, danger: true, divider: true },
         ]}
       />

@@ -4,6 +4,9 @@ export type FingerId = `${'L' | 'R'}-${FingerName}`
 
 export type Vec3 = [number, number, number]
 
+/** Resin presets a set can be printed in. */
+export type ResinColor = 'white' | 'black' | 'clear'
+
 export type CharmType =
   | 'pearl' | 'stud' | 'gem' | 'heart' | 'star' | 'bow' | 'crescent' | 'flower'
 
@@ -21,11 +24,13 @@ export interface PlacedCharm {
   spin: number
   /** Uniform scale multiplier. */
   scale: number
+  /** Resin this charm is printed in. */
+  color: ResinColor
 }
 
 import type { MeasuredNail } from './scanning/nailShell'
 
-export type View = 'landing' | 'sets' | 'hands' | 'editor' | 'scan'
+export type View = 'sets' | 'hands' | 'editor' | 'scan'
 
 /** One full set of ten press-ons, saved in the library. */
 export interface NailSet {
@@ -33,8 +38,12 @@ export interface NailSet {
   name: string
   createdAt: number
   updatedAt: number
+  /** Resin for the nail bodies, and the colour new charms start in. */
+  color: ResinColor
   designs: Record<FingerId, PlacedCharm[]>
   sizes: Record<FingerId, number>
   saved: Record<FingerId, boolean>
   scans?: Partial<Record<FingerId, MeasuredNail>>
+  /** Made with "Scan my nails": every nail is scanned, in order, before designing. */
+  scanFirst?: boolean
 }
