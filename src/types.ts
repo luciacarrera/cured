@@ -47,6 +47,8 @@ export interface NailSet {
   scans?: Partial<Record<FingerId, MeasuredNail>>
   /** Made with "Scan my nails": every nail is scanned, in order, before designing. */
   scanFirst?: boolean
+  /** Its tips aren't chosen yet, so opening it lands on the tip step. Cleared once they are. */
+  pickTips?: boolean
   /** A one-nail set: only this finger is scanned, designed and printed. The rest are locked. */
   only?: FingerId
 }

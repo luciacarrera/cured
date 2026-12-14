@@ -88,8 +88,6 @@ interface DesignState {
    * charms are placed: it isn't an undo step.
    */
   setAllTips: (shape: TipShape | null, mm: number) => void
-  /** Leave the tip step without changing any nail. */
-  skipTips: () => void
   /** Leave the tip step backwards: to the "all scanned" check after scanning, else to the sets. */
   backFromTips: () => void
   setSize: (finger: FingerId, size: number) => void
@@ -130,6 +128,28 @@ const rotateSetCharms = (set: NailSet): NailSet => ({
 })
 
 const newId = () => Math.random().toString(36).slice(2, 10)
+
+/** Tip shapes whose outline changed in v5. */
+const RESHAPED = new Set(['oval', 'almond', 'stiletto'])
+
+/**
+ * Move charms on nails with a reshaped tip onto the new surface: the nail is the same
+ * length, so each charm stays where it was along the nail and drops onto it, moving
+ * inward if the tip got narrower there. A bad save is left as it is rather than throw.
+ */
+function reseatReshapedTips(set: NailSet): NailSet {
+  try {
+    let designs = set.designs
+    for (const [finger, scan] of Object.entries(set.scans ?? {})) {
+      const f = finger as FingerId
+      if (!scan?.tip?.extension || !RESHAPED.has(scan.tip.shape) || !designs[f]?.length) continue
+      designs = { ...designs, [f]: reprojectScannedCharms(designs[f], scan, scan) }
+    }
+    return designs === set.designs ? set : { ...set, designs }
+  } catch {
+    return set
+  }
+}
 
 export const newSet = (
   name: string,
@@ -172,10 +192,14 @@ const inSet = (set: NailSet | undefined, finger: FingerId) => !set?.only || set.
 const unstarted = (set: NailSet | undefined) =>
   !!set?.scanFirst && Object.keys(set.scans ?? {}).length === 0
 
-/** Where opening a set lands: the scanner until every nail is scanned, then the hands. */
+/**
+ * Where opening a set lands: the scanner until every nail is scanned, then the tip step
+ * until its tips are chosen, then the hands.
+ */
 const enter = (set: NailSet) => {
   const next = nextToScan(set)
-  return next ? { ...load(set), view: 'scan' as View, activeFinger: next } : load(set)
+  if (next) return { ...load(set), view: 'scan' as View, activeFinger: next }
+  return set.pickTips ? { ...load(set), view: 'tips' as View } : load(set)
 }
 
 /** Apply an edit to the working copy and mirror it into the active set. */
@@ -325,11 +349,11 @@ export const useDesign = create<DesignState>()(
             ...newSet(name.trim() || nextSetName(s.sets), from?.sizes, color),
             scans,
             scanFirst: scan || undefined,
+            pickTips: true,
             only: one,
           }
-          // Scanning comes first; otherwise go straight to picking tips.
-          const next = scan ? enter(created) : { ...load(created), view: 'tips' as View }
-          return { sets: { ...s.sets, [created.id]: created }, ...next, ...noHistory() }
+          // Scanning comes first, then picking tips.
+          return { sets: { ...s.sets, [created.id]: created }, ...enter(created), ...noHistory() }
         }),
       openSet: (id) =>
         set((s) => (s.sets[id] ? { ...enter(s.sets[id]), ...noHistory() } : {})),
@@ -429,11 +453,10 @@ export const useDesign = create<DesignState>()(
         return {
           designs,
           view: 'hands',
-          sets: { ...s.sets, [id]: { ...active, designs, scans, updatedAt: Date.now() } },
+          sets: { ...s.sets, [id]: { ...active, designs, scans, pickTips: undefined, updatedAt: Date.now() } },
           ...noHistory(),
         }
       }),
-      skipTips: () => set({ view: 'hands' }),
       backFromTips: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
         return active?.scanFirst
@@ -519,7 +542,7 @@ export const useDesign = create<DesignState>()(
     {
       name: 'cured-design',
       storage: createJSONStorage(() => appStorage),
-      version: 4,
+      version: 5,
       // A "Scan my nails" set is kept once its first nail is scanned.
       partialize: (s) => ({
         sets: Object.fromEntries(Object.entries(s.sets).filter(([, set]) => !unstarted(set))),
@@ -560,6 +583,8 @@ export const useDesign = create<DesignState>()(
         )
         // v3 turned the base nail 180° about Y. Turn saved charms with it.
         if (version < 3) cleaned = mapValues(cleaned, rotateSetCharms)
+        // v5 reshaped oval, almond and stiletto tips. Put charms back on the new surface.
+        if (version < 5) cleaned = mapValues(cleaned, reseatReshapedTips)
         return { sets: cleaned }
       },
     },

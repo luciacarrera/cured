@@ -45,7 +45,6 @@ function initial(set: NailSet, natural: boolean): { choice: Choice; mm: number }
 export function TipStep() {
   const set = useDesign((s) => (s.activeSetId ? s.sets[s.activeSetId] : undefined))!
   const setAllTips = useDesign((s) => s.setAllTips)
-  const skipTips = useDesign((s) => s.skipTips)
   const backFromTips = useDesign((s) => s.backFromTips)
 
   // Only a scanned nail has a natural tip to keep; a standard one is a full gel-x tip already.
@@ -101,13 +100,8 @@ export function TipStep() {
             Length &amp; tip
           </span>
         </h1>
-        <button
-          type="button"
-          onClick={skipTips}
-          className="min-h-12 rounded-full px-4 font-display text-base font-semibold text-navy-500 transition hover:bg-white/70"
-        >
-          Skip
-        </button>
+        {/* Balances the back button so the title stays centred. */}
+        <span className="size-12" aria-hidden />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-6 lg:flex-row">
