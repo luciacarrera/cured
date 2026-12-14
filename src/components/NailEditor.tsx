@@ -9,7 +9,6 @@ import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/vi
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
 import { CharmGhost } from './CharmGhost'
-import { CharmIcon } from './CharmIcon'
 import { charmDef } from '../three/charms'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -176,7 +175,7 @@ export function NailEditor({ finger, nail }: Props) {
         <>
           <div className="flex items-center justify-between px-4 pb-2 pt-3">
             <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
-              Edit charm
+              Edit {charmDef(editing.type).label}
             </h2>
             <button
               ref={closeButtonRef}
@@ -190,10 +189,6 @@ export function NailEditor({ finger, nail }: Props) {
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-            <span className="flex items-center gap-2 font-medium text-navy-600">
-              <CharmIcon type={editing.type} className="h-6 w-6" />
-              {charmDef(editing.type).label}
-            </span>
             <CharmControls finger={finger} charm={editing} />
           </div>
         </>
