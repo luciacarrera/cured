@@ -3,6 +3,9 @@ import type { PointerEvent } from 'react'
 
 export type Point = { x: number; y: number }
 
+/** Where a press on the photo is: started, dragged, or let go. */
+export type PointerPhase = 'down' | 'move' | 'up'
+
 type Props = {
   source: string
   mask?: string
@@ -11,7 +14,7 @@ type Props = {
   show: boolean
   busy: boolean
   onMask: (mask: string) => void
-  onPoint: (point: Point) => void
+  onPoint: (point: Point, phase: PointerPhase) => void
 }
 
 export default function MaskEditor({
@@ -30,6 +33,7 @@ export default function MaskEditor({
   const selection = useRef<Uint8Array | null>(null)
 
   const drawing = useRef(false)
+  const pressing = useRef(false)
   const last = useRef<Point | null>(null)
 
   const [ready, setReady] = useState(false)
@@ -225,7 +229,13 @@ export default function MaskEditor({
     ctx.putImageData(patch, x1, y1)
   }
 
-  function finish() {
+  function finish(e: PointerEvent<HTMLCanvasElement>) {
+
+    if (pressing.current) {
+      pressing.current = false
+      onPoint(getPoint(e), 'up')
+      return
+    }
 
     if (!drawing.current) return
 
@@ -247,13 +257,13 @@ export default function MaskEditor({
     mode === 'smart'
 
   return (
-    <div className="relative inline-block max-w-full overflow-hidden rounded-2xl">
+    <div className="relative h-full w-full overflow-hidden">
 
       <img
         src={source}
         alt="Nail scan"
         draggable={false}
-        className="block h-auto max-h-[45vh] max-w-full object-contain"
+        className="block h-full w-full object-contain"
         onLoad={e => setSize({
           w: e.currentTarget.naturalWidth,
           h: e.currentTarget.naturalHeight,
@@ -267,7 +277,7 @@ export default function MaskEditor({
         className="absolute inset-0 h-full w-full"
         style={{
           opacity: show ? 0.65 : 0,
-          touchAction: brushMode ? 'none' : 'auto',
+          touchAction: 'none',
           cursor: brushMode ? 'none' : 'crosshair',
         }}
 
@@ -278,7 +288,9 @@ export default function MaskEditor({
           const point = getPoint(e)
 
           if (!brushMode) {
-            onPoint(point)
+            e.currentTarget.setPointerCapture(e.pointerId)
+            pressing.current = true
+            onPoint(point, 'down')
             return
           }
 
@@ -300,6 +312,11 @@ export default function MaskEditor({
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
           })
+
+          if (pressing.current) {
+            onPoint(getPoint(e), 'move')
+            return
+          }
 
           if (!drawing.current || !last.current) return
 
