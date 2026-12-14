@@ -1,19 +1,22 @@
+import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent } from 'react'
 import AngleGuide from './AngleGuide'
-import AutoDetection from './HybridDetection'
+import ScanView, { type ScanResults, type View } from './ScanView'
+import { ControlBar, Icon, IconButton, Shutter, StatusChip, type ScanUnit } from './scanUi'
+import type { MeasuredNail } from './nailShell'
+import { HandsMiniIcon } from '../components/HandsMiniIcon'
+import { ScanProgress } from '../components/ScanProgress'
+import { fingerInfo, type FingerInfo } from '../data/fingers'
+import type { FingerId } from '../types'
 
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+const NailShellPreview = lazy(() => import('./NailShellPreview'))
 
-type View = 'top' | 'front' | 'side'
+type Step = View | 'review'
 
 type Photos = Partial<Record<View, string>>
 
-const instructions: Record<View, string> = {
-  top: 'Center one nail with the cuticle and tip visible.',
-  front: 'Show the curve of your nail',
-  side: 'Show the side profile',
-}
+const views: View[] = ['top', 'front', 'side']
 
-const maxFrameScale = 1.4
+const stepLabels: Record<Step, string> = { top: 'Top', front: 'Front', side: 'Side', review: 'Review' }
 
 /**
  * Whether the person is scanning with the camera (rather than uploads), so the
@@ -22,16 +25,18 @@ const maxFrameScale = 1.4
 let keepCameraOn = false
 
 const primary =
-  'y2k-gloss rounded-full px-7 py-3 font-display text-base font-semibold transition disabled:opacity-50'
+  'y2k-gloss min-h-14 rounded-full px-6 font-display text-lg font-semibold transition disabled:opacity-50'
 
 const secondary =
-  'rounded-full border border-chrome bg-white/60 px-5 py-3 font-display text-sm font-medium text-navy-500 transition hover:bg-white'
+  'min-h-12 rounded-full border border-chrome bg-white/70 px-5 font-display text-base font-medium text-navy-500 transition hover:bg-white'
 
-import type { MeasuredNail } from './nailShell'
-
-export default function Scanner({ progress, onUseScan, onCancel }: {
-  /** Shown under the header on every step, e.g. which finger is being scanned. */
-  progress?: ReactNode
+export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, onCancel }: {
+  finger: FingerId
+  /** The set's nails, in scan order: all ten, or just one. */
+  fingers: FingerInfo[]
+  /** Nails already scanned in this set, in scan order. */
+  scanned: number
+  onRedo: () => void
   onUseScan: (scan: MeasuredNail) => void
   onCancel: () => void
 }) {
@@ -40,19 +45,33 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
   const uploadRef = useRef<HTMLInputElement>(null)
   const requestRef = useRef(0)
   const touches = useRef(new Map<number, { x: number; y: number }>())
-  const pinch = useRef<{ distance: number; scale: number; live: boolean } | null>(null)
+  const pinch = useRef<{ distance: number; scale: number } | null>(null)
 
-  const [view, setView] = useState<View>('top')
+  const [step, setStep] = useState<Step>('top')
   const [cameraOn, setCameraOn] = useState(false)
   const [mirrored, setMirrored] = useState(true)
   const [zoom, setZoom] = useState(1)
-  const [frameScale, setFrameScale] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [review, setReview] = useState(false)
+  const [unit, setUnit] = useState<ScanUnit>('mm')
 
   const [cameraTop, setCameraTop] = useState(false)
   const [images, setImages] = useState<Photos>({})
+  const [results, setResults] = useState<ScanResults>({})
+  // Set by the Review step once the 3D nail builds; a scan that can't build isn't saved.
+  const [built, setBuilt] = useState(false)
+
+  const photoView = step !== 'review' && images[step] ? step : null
+  const live = step !== 'review' && !images[step]
+
+  // Results are kept per photo; one from a photo that has since been replaced doesn't count.
+  const current = (view: View) => results[view]?.source === images[view] ? results[view] : undefined
+  const outline = current('top')?.outline ?? null
+  const front = current('front')?.profile ?? null
+  const side = current('side')?.profile ?? null
+  const outlineDetected = Boolean(current('top')?.outlineDetected)
+  const ready = Boolean(outline && (front || side))
+  const last = scanned === fingers.length - 1
 
   function pinchDistance() {
     const [first, second] = touches.current.values()
@@ -60,24 +79,21 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
   }
 
   function startPinch(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType !== 'touch' || touches.current.size >= 2) return
+    if (!live || event.pointerType !== 'touch' || touches.current.size >= 2) return
+    // Capturing a tap that starts on a button would swallow its click.
+    if ((event.target as Element).closest('button, input')) return
     event.currentTarget.setPointerCapture(event.pointerId)
     touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     const distance = pinchDistance()
-    if (distance > 0) {
-      const live = cameraOn && !images[view]
-      pinch.current = { distance, scale: live ? zoom : frameScale, live }
-    }
+    if (distance > 0) pinch.current = { distance, scale: zoom }
   }
 
   function movePinch(event: PointerEvent<HTMLDivElement>) {
     if (!touches.current.has(event.pointerId)) return
     touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     if (pinch.current) {
-      const { distance, scale, live } = pinch.current
-      const nextScale = Math.max(1, scale * pinchDistance() / distance)
-      if (live) setZoom(Math.min(2.5, nextScale))
-      else setFrameScale(Math.min(maxFrameScale, nextScale))
+      const { distance, scale } = pinch.current
+      setZoom(Math.min(2.5, Math.max(1, scale * pinchDistance() / distance)))
     }
   }
 
@@ -91,10 +107,7 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     pinch.current = null
     setZoom(1)
 
-    streamRef.current?.getTracks().forEach(
-      track => track.stop()
-    )
-
+    streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
 
     if (videoRef.current) {
@@ -113,28 +126,21 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     const request = requestRef.current
 
     try {
-      const stream =
-        await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-          },
-          audio: false,
-        })
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      })
 
-      if (request !== requestRef.current) {
+      if (request !== requestRef.current || !videoRef.current) {
         stream.getTracks().forEach(track => track.stop())
         return
       }
 
       streamRef.current = stream
-
-      if (!videoRef.current) {
-        stream.getTracks().forEach(track => track.stop())
-        return
-      }
-
       videoRef.current.srcObject = stream
 
       await videoRef.current.play()
@@ -146,7 +152,7 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     } catch {
       if (request === requestRef.current) {
         stopCamera()
-        setError('Camera unavailable. Try uploading a photo.')
+        setError('No camera. Upload a photo instead.')
       }
     } finally {
       if (request === requestRef.current) {
@@ -155,46 +161,37 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     }
   }
 
+  // The camera runs only while a step is waiting for its photo.
   useEffect(() => {
-    if (keepCameraOn) startCamera()
-    // Only when this nail's scanner first appears.
-  }, [])
+    if (live && keepCameraOn) void startCamera()
+    else if (!live) stopCamera()
+    // Only when the step or its photo changes.
+  }, [step, live])
 
   useEffect(() => {
     return () => {
       requestRef.current += 1
-
-      streamRef.current?.getTracks().forEach(
-        track => track.stop()
-      )
+      streamRef.current?.getTracks().forEach(track => track.stop())
     }
   }, [])
 
-  function selectView(angle: View) {
-    stopCamera()
+  function goTo(next: Step) {
     setError('')
-    setReview(false)
-    setView(angle)
+    setBuilt(false)
+    setStep(next)
   }
 
   function saveImage(image: string, angle: View, fromCamera = false) {
     if (angle === 'top') setCameraTop(fromCamera)
     // A new top photo can be a different finger.
-    const updated = angle === 'top' ? { top: image } : { ...images, [angle]: image }
-
-    setImages(updated)
-    stopCamera()
+    setImages(previous => angle === 'top' ? { top: image } : { ...previous, [angle]: image })
     setError('')
-
-    if (updated.top) setReview(true)
   }
 
   function capture() {
     const video = videoRef.current
 
-    if (!video || !video.videoWidth) {
-      return
-    }
+    if (!video || !video.videoWidth || step === 'review') return
 
     const canvas = document.createElement('canvas')
 
@@ -217,15 +214,12 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
       (video.videoWidth - cropWidth) / 2, (video.videoHeight - cropHeight) / 2,
       cropWidth, cropHeight, 0, 0, canvas.width, canvas.height)
 
-    saveImage(
-      canvas.toDataURL('image/jpeg', 0.95),
-      view,
-      true
-    )
+    saveImage(canvas.toDataURL('image/jpeg', 0.95), step, true)
   }
 
   function upload(file: File) {
-    const angle = view
+    if (step === 'review') return
+    const angle = step
     const reader = new FileReader()
 
     setError('')
@@ -258,10 +252,8 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     reader.readAsDataURL(file)
   }
 
-  
-  async function rotateCapturedImage(degrees: number) {
-    const selectedView = view
-    const source = images[selectedView]
+  async function rotate(angle: View, degrees: number) {
+    const source = images[angle]
 
     if (!source) return
 
@@ -279,31 +271,16 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
 
     ctx.translate(canvas.width / 2, canvas.height / 2)
     ctx.rotate(degrees * Math.PI / 180)
-
-    ctx.drawImage(
-      image,
-      -image.naturalWidth / 2,
-      -image.naturalHeight / 2
-    )
+    ctx.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2)
 
     const rotated = canvas.toDataURL('image/png')
 
-    setImages(old => {
-      if (old[selectedView] !== source) return old
-
-      return {
-        ...old,
-        [selectedView]: rotated,
-      }
-    })
+    setImages(old => old[angle] !== source ? old : { ...old, [angle]: rotated })
   }
 
-  function retake(angle: View = view) {
-    stopCamera()
-    setReview(false)
+  function retake(angle: View) {
     setError('')
-    setView(angle)
-
+    setStep(angle)
     setImages(previous => {
       const updated = { ...previous }
       delete updated[angle]
@@ -311,370 +288,205 @@ export default function Scanner({ progress, onUseScan, onCancel }: {
     })
   }
 
+  function saveNail() {
+    if (!outline) return
+    const length = outline.measurement.lengthPixels * outline.mmPerPixel
+    const width = outline.measurement.maxWidthPixels * outline.mmPerPixel
+    onUseScan({
+      length,
+      width,
+      frontRise: front ? front.riseMM * width / front.chordMM : 0,
+      sideRise: side?.riseMM ?? 0,
+    })
+  }
+
+  const done: Record<Step, boolean> = { top: Boolean(outline), front: Boolean(front), side: Boolean(side), review: false }
+
+  let primaryAction: { label: string; onClick: () => void; disabled?: boolean } | null = null
+  let secondaryAction: { label: string; onClick: () => void } | null = null
+  if (step === 'top' && photoView) primaryAction = { label: 'Next', onClick: () => goTo('front'), disabled: !outlineDetected }
+  if (step === 'front' && photoView) {
+    primaryAction = { label: 'Review', onClick: () => goTo('review'), disabled: !ready }
+    secondaryAction = { label: 'Add side', onClick: () => goTo('side') }
+  }
+  if (step === 'side' && photoView) primaryAction = { label: 'Review', onClick: () => goTo('review'), disabled: !ready }
+  if (step === 'side' && live && ready) secondaryAction = { label: 'Skip side', onClick: () => goTo('review') }
+  if (step === 'review') primaryAction = { label: last ? 'Finish' : 'Next nail', onClick: saveNail, disabled: !ready || !built }
+
+  const cameraStatus = error
+    || (loading ? 'Starting camera…' : cameraOn ? 'Pinch to zoom' : 'Tap the shutter to start')
+
+  const label = fingerInfo(finger).label
+
   return (
-    <main className="y2k-backdrop min-h-dvh">
+    <main className="flex h-full flex-col">
 
-      {/* Header */}
-
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-2 sm:px-8">
-
-        <h1 className="font-display text-4xl font-bold tracking-wide sm:text-5xl">
-          <span
-            className="y2k-chrome-text"
-            data-text="Cured"
-          >
-            Cured
-          </span>
-
-          <span
-            className="sparkle ml-2 text-xl"
-            aria-hidden="true"
-          >
-            ✦
-          </span>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-4 sm:flex-nowrap sm:px-6">
+        <h1 className="flex shrink-0 items-center font-display text-4xl font-bold tracking-wide">
+          <span className="y2k-chrome-text" data-text="Cured">Cured</span>
+          <span className="sparkle ml-1.5 text-lg" aria-hidden="true">✦</span>
         </h1>
-        <button className={secondary} onClick={onCancel}>Cancel scan</button>
-
+        <HandsMiniIcon active={finger} done={fingers.slice(0, scanned).map(f => f.id)} decorative
+          className="h-9 w-auto shrink-0" />
+        <h2 className="min-w-0 truncate font-display text-3xl font-bold tracking-wide">
+          <span className="y2k-chrome-text" data-text={label}>{label}</span>
+        </h2>
+        <div className="flex-1" />
+        <IconButton label="Quit scanning" onClick={onCancel} className="sm:order-last"><Icon name="close" /></IconButton>
+        <ScanProgress fingers={fingers} scanned={scanned} onRedo={onRedo} className="w-full sm:w-64" />
       </header>
 
-      {progress}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:px-6 landscape:flex-row">
 
-      {!review && <div
-        className="mx-auto w-full max-w-xl px-5 pb-5 md:max-w-[var(--capture-width)]"
-        style={{
-          '--capture-width': `${56 * frameScale}rem`,
-          '--capture-proportional-height': `${75 * frameScale}cqw`,
-          '--capture-height': `${43 + (frameScale - 1) * 40}dvh`,
-          '--capture-height-wide': `${52 + (frameScale - 1) * 35}dvh`,
-        } as CSSProperties}
-      >
+        {/* Camera, photo or 3D review */}
+        <div className="y2k-glass min-h-0 flex-1 rounded-[30px] p-2.5">
+          <div
+            className="relative h-full touch-none overflow-hidden rounded-[22px] bg-baby-100/60"
+            onPointerDown={startPinch}
+            onPointerMove={movePinch}
+            onPointerUp={endPinch}
+            onPointerCancel={endPinch}
+            onLostPointerCapture={endPinch}
+          >
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className="absolute inset-0 h-full w-full object-cover"
+              style={{
+                transform: `scale(${mirrored ? -zoom : zoom}, ${zoom})`,
+                visibility: live && cameraOn ? 'visible' : 'hidden',
+              }}
+            />
 
-        {/* Front and side photos need angle help; the top photo is explained by the progress strip. */}
-        {view !== 'top' && (
-          <>
-            <h2 className="text-center font-display text-2xl font-semibold text-navy-700">
-              {`Add ${view} photo`}
-            </h2>
-            <AngleGuide view={view} />
-          </>
-        )}
-
-{/* Camera */}
-
-            <div className="y2k-glass rounded-3xl p-2.5 [container-type:inline-size]">
-
-              <div
-                className="relative grid h-[min(var(--capture-proportional-height),var(--capture-height))] w-full touch-none place-items-center overflow-hidden rounded-2xl border border-baby-200 bg-baby-100/70 md:h-[min(var(--capture-proportional-height),var(--capture-height-wide))]"
-                onPointerDown={startPinch}
-                onPointerMove={movePinch}
-                onPointerUp={endPinch}
-                onPointerCancel={endPinch}
-                onLostPointerCapture={endPinch}
-              >
-
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className="absolute inset-0 h-full w-full object-cover"
-                  style={{
-                    transform: `scale(${mirrored ? -zoom : zoom}, ${zoom})`,
-                    visibility:
-                      cameraOn && !images[view]
-                        ? 'visible'
-                        : 'hidden',
-                  }}
-                />
-
-                {images[view] ? (
-                  <img
-                    src={images[view]}
-                    alt={`${view} nail photograph`}
-                    className="absolute inset-0 h-full w-full object-contain"
-                  />
-                ) : (
-                  <>
-
-                    {/* Framing corners */}
-
-                    <div className="pointer-events-none absolute inset-5">
-
-                      <div className="absolute left-0 top-0 h-6 w-6 rounded-tl-md border-l-2 border-t-2 border-white" />
-
-                      <div className="absolute right-0 top-0 h-6 w-6 rounded-tr-md border-r-2 border-t-2 border-white" />
-
-                      <div className="absolute bottom-0 left-0 h-6 w-6 rounded-bl-md border-b-2 border-l-2 border-white" />
-
-                      <div className="absolute bottom-0 right-0 h-6 w-6 rounded-br-md border-b-2 border-r-2 border-white" />
-
-                    </div>
-
-                    {/* Angle-specific guide */}
-
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-
-                      {view === 'top' && (
-                        <svg
-                          viewBox="0 0 100 150"
-                          className="h-40 w-28 sm:h-48 sm:w-32"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M15 115 V45 Q15 10 50 10 Q85 10 85 45 V115 Q50 140 15 115 Z"
-                            fill="none"
-                            stroke="white"
-                            strokeWidth="2"
-                            strokeDasharray="6 5"
-                          />
-
-                          <path
-                            d="M50 0 V145"
-                            stroke="white"
-                            strokeOpacity=".45"
-                            strokeDasharray="4 5"
-                          />
-                        </svg>
-                      )}
-
-                      {view === 'front' && (
-                        <svg
-                          viewBox="0 0 160 90"
-                          className="w-48 sm:w-56"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M10 65 Q80 -25 150 65"
-                            fill="none"
-                            stroke="white"
-                            strokeWidth="2"
-                            strokeDasharray="6 5"
-                          />
-
-                          <path
-                            d="M10 65 H150"
-                            stroke="white"
-                            strokeOpacity=".6"
-                            strokeDasharray="4 5"
-                          />
-                        </svg>
-                      )}
-
-                      {view === 'side' && (
-                        <svg
-                          viewBox="0 0 160 90"
-                          className="w-48 sm:w-56"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M10 55 Q80 15 150 55"
-                            fill="none"
-                            stroke="white"
-                            strokeWidth="2"
-                            strokeDasharray="6 5"
-                          />
-
-                          <path
-                            d="M10 55 H150"
-                            stroke="white"
-                            strokeOpacity=".6"
-                            strokeDasharray="4 5"
-                          />
-                        </svg>
-                      )}
-
-                    </div>
-
-                  </>
-                )}
-
-                {cameraOn && !images[view] && zoom > 1.01 && (
-                  <button type="button" aria-label="Reset camera zoom"
-                    className={`${secondary} absolute bottom-2 left-2 z-10`}
-                    onClick={() => setZoom(1)}>
-                    {zoom.toFixed(1)}× · Reset
+            {live && (
+              <>
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <CaptureGuide view={step} />
+                </div>
+                <AngleGuide view={step} />
+                <StatusChip tone={error ? 'error' : 'default'}>{cameraStatus}</StatusChip>
+                {cameraOn && zoom > 1.01 && (
+                  <button type="button" onClick={() => setZoom(1)}
+                    className="y2k-glass absolute right-4 top-4 z-10 rounded-full px-3.5 py-2 text-sm font-bold text-navy-500">
+                    {zoom.toFixed(1)}× · reset
                   </button>
                 )}
-
-                {cameraOn && !images[view] && (
-                  <button
-                    type="button"
-                    aria-pressed={mirrored}
-                    className={`${secondary} absolute bottom-2 right-2 z-10`}
-                    onClick={() => setMirrored(value => !value)}
-                  >
-                    Mirror
-                  </button>
-                )}
-
-                {loading && (
-                  <div className="absolute inset-0 grid place-items-center bg-ice/70">
-                    <span className="sparkle text-5xl">
-                      ✦
-                    </span>
-                  </div>
-                )}
-
-              </div>
-
-            </div>
-
-            {/* Single instruction */}
-
-            <p className="mt-4 text-center font-pixel text-xl text-navy-500">
-              {images[view]
-                ? 'Photo captured ✓'
-                : cameraOn ? 'Pinch to zoom. Keep the reference in frame.' : instructions[view]}
-            </p>
-
-            {/* Controls */}
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              {!cameraOn && (
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => setFrameScale(frameScale > 1.01 ? 1 : maxFrameScale)}
-                >
-                  {frameScale > 1.01 ? 'Reset frame size' : 'Enlarge frame'}
-                </button>
-              )}
-
-              {images[view] ? (
-                
-<>
-<button
-  type="button"
-  onClick={() => rotateCapturedImage(-90)}
-  aria-label="Rotate left"
-  title="Rotate left"
-  className="rounded-full border border-chrome bg-white/70 p-3 text-2xl text-navy-500"
->
-  ↶
-</button>
-<button
-                  className={secondary}
-                  onClick={() => retake()}
-                  disabled={loading}
-                >
-                  Retake
-                </button>
-<button
-  type="button"
-  onClick={() => rotateCapturedImage(90)}
-  aria-label="Rotate right"
-  title="Rotate right"
-  className="rounded-full border border-chrome bg-white/70 p-3 text-2xl text-navy-500"
->
-  ↷
-</button>
-</>
-
-              ) : cameraOn ? (
-                <>
-                  <button
-                    className={primary}
-                    onClick={capture}
-                  >
-                    <span className="y2k-chrome-label">
-                      Capture
-                    </span>
-                  </button>
-
-                  <button
-                    className={secondary}
-                    onClick={() => {
-                      keepCameraOn = false
-                      stopCamera()
-                    }}
-                  >
-                    Stop
-                  </button>
-                </>
-              ) : (
-                <button
-                  className={primary}
-                  onClick={startCamera}
-                  disabled={loading}
-                >
-                  <span className="y2k-chrome-label">
-                    {loading ? 'Loading…' : 'Start camera'}
-                  </span>
-                </button>
-              )}
-
-              {/* Image upload icon */}
-
-              <button
-                className="grid h-12 w-12 place-items-center rounded-full border border-chrome bg-white/70 text-navy-500 transition hover:bg-white"
-                title="Upload photo"
-                aria-label="Upload photo"
-                disabled={loading}
-                onClick={() => uploadRef.current?.click()}
-              >
-                <svg
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="3"
-                    y="3"
-                    width="18"
-                    height="18"
-                    rx="4"
-                  />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <path d="m3 17 5-5 4 4 4-6 5 6" />
-                </svg>
-              </button>
-
-              <input
-                ref={uploadRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={event => {
-                  const file = event.target.files?.[0]
-
-                  if (file) upload(file)
-
-                  event.target.value = ''
-                }}
-              />
-
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-3 text-center text-sm text-rose-600"
-              >
-                {error}
-              </p>
+                <ControlBar>
+                  <IconButton label="Upload photo" disabled={loading} onClick={() => uploadRef.current?.click()}>
+                    <Icon name="upload" />
+                  </IconButton>
+                  <Shutter label={cameraOn ? 'Take photo' : 'Start camera'} disabled={loading}
+                    onClick={cameraOn ? capture : () => void startCamera()} />
+                  <IconButton label="Mirror" pressed={mirrored} disabled={!cameraOn}
+                    onClick={() => setMirrored(value => !value)}>
+                    <Icon name="mirror" />
+                  </IconButton>
+                </ControlBar>
+              </>
             )}
 
-            {images.top && (
-              <div className="mt-3 text-center">
-                <button className={secondary} disabled={loading} onClick={() => {
-                  stopCamera()
-                  setReview(true)
-                }}>Back to scan</button>
+            {views.map(view => images[view] && (
+              <div key={view} hidden={photoView !== view} className="absolute inset-0">
+                <ScanView key={images[view]} source={images[view]} view={view}
+                  guidedCapture={view === 'top' && cameraTop}
+                  unit={unit} setUnit={setUnit} setResults={setResults}
+                  active={photoView === view}
+                  onRetake={() => retake(view)}
+                  onRotate={degrees => void rotate(view, degrees)}
+                  estimatedChordMM={outline && view !== 'top'
+                    ? (view === 'front' ? outline.measurement.maxWidthPixels : outline.measurement.lengthPixels) * outline.mmPerPixel
+                    : undefined} />
               </div>
-            )}
-      </div>}
+            ))}
 
-      {images.top && (
-        <div hidden={!review} className="pb-3">
-          <AutoDetection images={images} cameraTop={cameraTop} requestedView={view} visible={review} onCapture={selectView} onRetake={retake} onUseScan={onUseScan} />
+            {step === 'review' && outline && (
+              <Suspense fallback={<StatusChip>Loading 3D…</StatusChip>}>
+                <NailShellPreview outline={outline} front={front} side={side} unit={unit} setUnit={setUnit} onBuilt={setBuilt}
+                  estimated={Boolean(current('front')?.profileEstimated || current('side')?.profileEstimated)} />
+              </Suspense>
+            )}
+
+            <input
+              ref={uploadRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={event => {
+                const file = event.target.files?.[0]
+                if (file) upload(file)
+                event.target.value = ''
+              }}
+            />
+          </div>
         </div>
-      )}
+
+        {/* Steps and what comes next */}
+        <div className="flex shrink-0 gap-3 landscape:w-60 landscape:flex-col portrait:items-end">
+          <nav aria-label="Photos for this nail"
+            className="y2k-glass flex gap-1 rounded-3xl p-2 landscape:flex-col portrait:flex-1">
+            {(['top', 'front', 'side', 'review'] as Step[]).map((item, index) => {
+              const isCurrent = item === step
+              // A new top photo clears the others, so they wait for it.
+              const locked = item === 'review' ? !ready : item !== 'top' && !images.top
+              return (
+                <button key={item} type="button" disabled={locked} aria-current={isCurrent ? 'step' : undefined}
+                  onClick={() => goTo(item)}
+                  className={`flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left transition disabled:opacity-45 portrait:flex-1 ${
+                    isCurrent ? 'y2k-gloss' : 'hover:bg-white/60'
+                  }`}>
+                  <span className={`grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold ${
+                    done[item] ? 'bg-baby-500 text-white' : isCurrent ? 'bg-white text-navy-600' : 'bg-navy-400/12 text-navy-500'
+                  }`}>
+                    {done[item] ? <Icon name="check" className="size-4" /> : index + 1}
+                  </span>
+                  <span className="flex-1 font-display text-lg font-semibold text-navy-700">{stepLabels[item]}</span>
+                  {item === 'side' && <span className="font-pixel text-base text-navy-400">optional</span>}
+                </button>
+              )
+            })}
+          </nav>
+          <div className="landscape:flex-1" />
+          <div className="flex flex-col gap-2.5 portrait:flex-row portrait:items-center">
+            {/* Review waits for the top photo's size, which is set on that step. */}
+            {(step === 'front' || step === 'side') && images.top && !outline && (
+              <button type="button" onClick={() => goTo('top')}
+                className="text-sm font-semibold text-rose-700 underline underline-offset-2">
+                Top photo needs a size
+              </button>
+            )}
+            {secondaryAction && (
+              <button type="button" className={secondary} onClick={secondaryAction.onClick}>{secondaryAction.label}</button>
+            )}
+            {primaryAction && (
+              <button type="button" className={primary} disabled={primaryAction.disabled} onClick={primaryAction.onClick}>
+                <span className="y2k-chrome-label">{primaryAction.label}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </main>
+  )
+}
+
+/** Dashed outline of where the nail should sit for each photo. */
+function CaptureGuide({ view }: { view: View }) {
+  const dashed = { fill: 'none', stroke: 'white', strokeWidth: 2, strokeDasharray: '6 5' }
+  const faint = { stroke: 'white', strokeOpacity: 0.55, strokeDasharray: '4 5' }
+  if (view === 'top') {
+    return (
+      <svg viewBox="0 0 100 150" className="h-52 w-36 sm:h-64 sm:w-44" aria-hidden="true">
+        <path d="M15 115 V45 Q15 10 50 10 Q85 10 85 45 V115 Q50 140 15 115 Z" {...dashed} />
+        <path d="M50 0 V145" {...faint} />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 160 90" className="w-56 sm:w-72" aria-hidden="true">
+      <path d={view === 'front' ? 'M10 65 Q80 -25 150 65' : 'M10 55 Q80 15 150 55'} {...dashed} />
+      <path d={view === 'front' ? 'M10 65 H150' : 'M10 55 H150'} {...faint} />
+    </svg>
   )
 }
