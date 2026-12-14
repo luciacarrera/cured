@@ -7,6 +7,7 @@ import { charmGeometry } from '../three/charms'
 import { buildCuticle, type CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { resinMaterial } from '../three/resinMaterial'
+import { hiddenFromCamera, nearestBlocker } from '../three/occlusion'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
 import { closestSpinWithoutMoving, createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
 import { centerHit, charmLimits, screenHit, viewSnapshot, type FixedView, type ViewMode } from '../three/viewRegistry'
@@ -49,6 +50,9 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
   const cuticle = useMemo(() => buildCuticle(nail, scale), [nail, scale])
 
   const nailRef = useRef<THREE.Mesh>(null)
+  const skinRef = useRef<THREE.Mesh>(null)
+  /** What can hide a charm: the nail, and the skin round it. */
+  const blockers = () => [nailRef.current, skinRef.current].filter((m): m is THREE.Mesh => !!m)
   const { camera, gl, get } = useThree()
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
 
@@ -204,8 +208,11 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     const tap = new THREE.Vector2(clientX, clientY)
     let best: PlacedCharm | null = null
     let bestGap = TOUCH_SLOP_PX
+    const hiders = blockers()
     for (const [i, c] of charms.entries()) {
       if (onlyId && c.id !== onlyId) continue
+      // A charm the nail or skin hides can't be picked from beside it either.
+      if (hiddenFromCamera(hiders, cam, c.type, matrices[i])) continue
       const geom = charmGeometry(c.type)
       if (!geom.boundingSphere) geom.computeBoundingSphere()
       const sphere = geom.boundingSphere!
@@ -228,7 +235,14 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
    */
   const lockedPress = useRef<PointerEvent | null>(null)
 
+  /** Whether the nail or skin is in front of this charm on the event's ray, so the charm is hidden there. */
+  const behindNail = (e: ThreeEvent<PointerEvent>) => nearestBlocker(blockers(), e.ray) < e.distance
+
   const startDrag = (e: ThreeEvent<PointerEvent>, charm: PlacedCharm) => {
+    // A charm can only be picked up where it can be seen, not through the nail. A touch on
+    // the nail beside a charm comes here with the nail's own event: charmNear has already
+    // left out charms that can't be seen, so it isn't checked again.
+    if (e.object !== nailRef.current && behindNail(e)) return
     // While one charm is being edited, the others can't be picked up (or selected) until
     // the user exits edit mode by tapping the nail, the background, or the ×.
     const editing = useDesign.getState().selectedCharmId
@@ -315,7 +329,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
 
       <StudioLighting />
 
-      {cuticle && <mesh geometry={cuticle.skin} material={SKIN_MATERIAL} raycast={() => null} />}
+      {/* No pointer events on the skin, but it still hides charms behind it (see blockers). */}
+      {cuticle && <mesh ref={skinRef} geometry={cuticle.skin} material={SKIN_MATERIAL} raycast={() => null} />}
 
       <mesh
         ref={nailRef}
@@ -349,12 +364,14 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
           selected={c.id === selectedId}
           locked={!!selectedId && c.id !== selectedId}
           onPointerDown={(e) => startDrag(e, c)}
+          canGrab={(e) => !behindNail(e)}
         />
       ))}
 
       <CharmBoxTracker
         charm={charms.find((c) => c.id === selectedId) ?? null}
         matrix={matrices[charms.findIndex((c) => c.id === selectedId)] ?? null}
+        blockers={blockers}
       />
 
       {/* A charm being dragged in from the palette, shown where it would land (on top of others). */}
@@ -459,9 +476,11 @@ interface CharmMeshProps {
   locked?: boolean
   /** Left out for the drag preview, which isn't interactive. */
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
+  /** Whether the pointer is over a part of the charm that can be grabbed (not behind the nail). */
+  canGrab?: (e: ThreeEvent<PointerEvent>) => boolean
 }
 
-function CharmMesh({ type, color, matrix, selected, locked, onPointerDown }: CharmMeshProps) {
+function CharmMesh({ type, color, matrix, selected, locked, onPointerDown, canGrab }: CharmMeshProps) {
   return (
     <mesh
       geometry={charmGeometry(type)}
@@ -470,7 +489,8 @@ function CharmMesh({ type, color, matrix, selected, locked, onPointerDown }: Cha
       {...(onPointerDown
         ? {
             onPointerDown,
-            onPointerOver: () => (document.body.style.cursor = locked ? '' : 'grab'),
+            onPointerOver: (e: ThreeEvent<PointerEvent>) =>
+              (document.body.style.cursor = locked || (canGrab && !canGrab(e)) ? '' : 'grab'),
             onPointerOut: () => (document.body.style.cursor = ''),
           }
         : { raycast: () => null })}
