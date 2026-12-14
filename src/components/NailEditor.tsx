@@ -174,7 +174,7 @@ export function NailEditor({ finger, nail }: Props) {
     >
       {editing ? (
         <>
-          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+          <div className="flex items-center justify-between px-4 pb-2 pt-3">
             <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
               Edit charm
             </h2>
@@ -182,9 +182,11 @@ export function NailEditor({ finger, nail }: Props) {
               ref={closeButtonRef}
               type="button"
               onClick={() => selectCharm(null)}
-              className="y2k-gloss -mr-1 min-h-11 rounded-full px-4 py-2 font-display text-sm font-semibold"
+              aria-label="Stop editing charm"
+              title="Stop editing charm"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
             >
-              <span className="y2k-chrome-label">Done</span>
+              <span aria-hidden>×</span>
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
