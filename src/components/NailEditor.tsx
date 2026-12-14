@@ -9,6 +9,8 @@ import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/vi
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
 import { CharmGhost } from './CharmGhost'
+import { CharmIcon } from './CharmIcon'
+import { charmDef } from '../three/charms'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HandsMiniIcon } from './HandsMiniIcon'
@@ -50,6 +52,9 @@ export function NailEditor({ finger, nail }: Props) {
   const backToHands = useDesign((s) => s.backToHands)
   const saveFinger = useDesign((s) => s.saveFinger)
   const selectedId = useDesign((s) => s.selectedCharmId)
+  const selectCharm = useDesign((s) => s.selectCharm)
+  /** The charm being edited, if any: the panel shows its settings instead of the palette. */
+  const editing = useDesign((s) => s.designs[finger].find((c) => c.id === s.selectedCharmId))
   const addCharm = useDesign((s) => s.addCharm)
   const clearFinger = useDesign((s) => s.clearFinger)
   const count = useDesign((s) => s.designs[finger].length)
@@ -88,6 +93,17 @@ export function NailEditor({ finger, nail }: Props) {
   useEffect(() => {
     if (selectedId) setPanelOpenState(true)
   }, [selectedId])
+
+  // Entering or leaving edit mode swaps the panel's contents. If keyboard focus was in the
+  // part that went away, put it on the new header button so it isn't lost.
+  const focusInPanel = useRef(false)
+  const isEditing = !!editing
+  useEffect(() => {
+    if (!focusInPanel.current) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    closeButtonRef.current?.focus({ preventScroll: true })
+  }, [isEditing])
 
   const flash = (msg: string) => {
     setHint(msg)
@@ -144,6 +160,11 @@ export function NailEditor({ finger, nail }: Props) {
   const charmsPanel = panelOpen ? (
     <section
       id={PANEL_ID}
+      onFocus={() => (focusInPanel.current = true)}
+      onBlur={(e) => {
+        // A control that's removed from the page doesn't blur, so this stays set across the swap.
+        if (!e.currentTarget.contains(e.relatedTarget)) focusInPanel.current = false
+      }}
       aria-labelledby="charms-heading"
       onKeyDown={(e) => {
         // Escape closes the panel, unless it's being used to deselect a charm.
@@ -151,34 +172,61 @@ export function NailEditor({ finger, nail }: Props) {
       }}
       className="y2k-glass absolute bottom-3 left-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
     >
-      <div className="flex items-center justify-between px-4 pb-2 pt-3">
-        <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
-          Charms
-        </h2>
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={() => setPanelOpen(false)}
-          aria-label="Hide charms"
-          aria-expanded
-          aria-controls={PANEL_ID}
-          title="Hide charms"
-          className="-mr-2 flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
-        >
-          <span aria-hidden>×</span>
-        </button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <CharmPalette
-          onTapAdd={tapAdd}
-          onDragMove={dragMove}
-          onDrop={dropAt}
-          onDragCancel={() => setDrag(null)}
-        />
-        <div className="border-t border-chrome pt-3">
-          <CharmControls finger={finger} />
-        </div>
-      </div>
+      {editing ? (
+        <>
+          <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+            <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
+              Edit charm
+            </h2>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => selectCharm(null)}
+              className="y2k-gloss -mr-1 min-h-11 rounded-full px-4 py-2 font-display text-sm font-semibold"
+            >
+              <span className="y2k-chrome-label">Done</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+            <span className="flex items-center gap-2 font-medium text-navy-600">
+              <CharmIcon type={editing.type} className="h-6 w-6" />
+              {charmDef(editing.type).label}
+            </span>
+            <CharmControls finger={finger} charm={editing} />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pb-2 pt-3">
+            <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
+              Charms
+            </h2>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => setPanelOpen(false)}
+              aria-label="Hide charms"
+              aria-expanded
+              aria-controls={PANEL_ID}
+              title="Hide charms"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
+            >
+              <span aria-hidden>×</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+            <CharmPalette
+              onTapAdd={tapAdd}
+              onDragMove={dragMove}
+              onDrop={dropAt}
+              onDragCancel={() => setDrag(null)}
+            />
+            <p className="border-t border-chrome pt-3 text-sm text-navy-500">
+              Drag a charm onto the nail. Tap a placed charm to edit it.
+            </p>
+          </div>
+        </>
+      )}
     </section>
   ) : (
     <button

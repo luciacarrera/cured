@@ -217,8 +217,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
    */
   const pressedCharm = useRef(false)
 
-  /** The charm whose outline is within TOUCH_SLOP_PX of a screen point, closest first. */
-  const charmNear = (clientX: number, clientY: number): PlacedCharm | null => {
+  /** The charm whose outline is within TOUCH_SLOP_PX of a screen point, closest first; only `onlyId` if given. */
+  const charmNear = (clientX: number, clientY: number, onlyId?: string): PlacedCharm | null => {
     const rect = gl.domElement.getBoundingClientRect()
     const cam = get().camera
     const screenUp = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1).normalize()
@@ -230,6 +230,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     let best: PlacedCharm | null = null
     let bestGap = TOUCH_SLOP_PX
     for (const [i, c] of charms.entries()) {
+      if (onlyId && c.id !== onlyId) continue
       const geom = charmGeometry(c.type)
       if (!geom.boundingSphere) geom.computeBoundingSphere()
       const sphere = geom.boundingSphere!
@@ -250,6 +251,10 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     // The second finger of a pinch/twist mustn't pick up (or select) another charm.
     if (gesture.current) return
     pressedCharm.current = true
+    // While one charm is being edited, the others can't be picked up (or selected) until
+    // the user exits edit mode by tapping the nail, the background, or Done.
+    const editing = useDesign.getState().selectedCharmId
+    if (editing && editing !== charm.id) return
     selectCharm(charm.id)
     setOrbit(false)
     const pointerId = e.pointerId
@@ -324,8 +329,10 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         onPointerDown={(e) => {
           pressedCharm.current = false
           if (e.pointerType !== 'touch' || gesture.current) return
-          // Fingers are imprecise: a touch just beside a charm picks that charm up.
-          const near = charmNear(e.clientX, e.clientY)
+          // Fingers are imprecise: a touch just beside a charm picks that charm up. While one
+          // is being edited, only that one; a touch beside a locked charm does nothing.
+          const editing = useDesign.getState().selectedCharmId
+          const near = charmNear(e.clientX, e.clientY, editing ?? undefined) ?? (editing ? charmNear(e.clientX, e.clientY) : null)
           if (near) startDrag(e, near)
         }}
         onClick={(e) => {
@@ -341,6 +348,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
           color={c.color}
           matrix={matrices[i]}
           selected={c.id === selectedId}
+          locked={!!selectedId && c.id !== selectedId}
           onPointerDown={(e) => startDrag(e, c)}
         />
       ))}
@@ -443,11 +451,13 @@ interface CharmMeshProps {
   /** Final world transform, already stacked on any charms below. */
   matrix: THREE.Matrix4
   selected: boolean
+  /** Another charm is being edited, so this one can't be picked up. */
+  locked?: boolean
   /** Left out for the drag preview, which isn't interactive. */
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }
 
-function CharmMesh({ type, color, matrix, selected, onPointerDown }: CharmMeshProps) {
+function CharmMesh({ type, color, matrix, selected, locked, onPointerDown }: CharmMeshProps) {
   return (
     <mesh
       geometry={charmGeometry(type)}
@@ -456,7 +466,7 @@ function CharmMesh({ type, color, matrix, selected, onPointerDown }: CharmMeshPr
       {...(onPointerDown
         ? {
             onPointerDown,
-            onPointerOver: () => (document.body.style.cursor = 'grab'),
+            onPointerOver: () => (document.body.style.cursor = locked ? '' : 'grab'),
             onPointerOut: () => (document.body.style.cursor = ''),
           }
         : { raycast: () => null })}
