@@ -6,6 +6,7 @@ import { NailEditor } from './components/NailEditor'
 import { SetsScreen } from './components/SetsScreen'
 import { ScanComplete } from './components/ScanComplete'
 import { ScanProgress } from './components/ScanProgress'
+import { TipStep } from './components/TipStep'
 import { useDesign } from './store/designStore'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { useNail } from './three/loadNail'
@@ -67,6 +68,8 @@ export default function App() {
         <div className="h-full overflow-y-auto">
           <ScanComplete fingers={setFingers(activeSet)} onRedoLast={redoLastScan} onDone={finishScanning} />
         </div>
+      ) : view === 'tips' && activeSet ? (
+        <TipStep />
       ) : view === 'sets' || !activeSet ? (
         <SetsScreen nail={nail} />
       ) : view === 'editor' && activeFinger && nail ? (

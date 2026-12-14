@@ -2,9 +2,9 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, ResinColor, Vec3, View } from '../types'
-import { DEFAULT_SIZE, FINGERS, setFingers } from '../data/fingers'
+import { DEFAULT_SIZE, FINGERS, fingerTipLength, setFingers, standardNail } from '../data/fingers'
 import { DEFAULT_RESIN, toResin } from '../data/resinColors'
-import type { NailTip } from '../scanning/nailShell'
+import type { MeasuredNail, TipShape } from '../scanning/nailShell'
 import { reprojectScannedCharms } from '../three/loadNail'
 import { mirrorCharm } from '../three/placement'
 
@@ -81,7 +81,17 @@ interface DesignState {
   finishScanning: () => void
   /** While scanning, throw away the last nail's scan and scan that nail again. */
   redoLastScan: () => void
-  setTip: (finger: FingerId, tip: NailTip) => void
+  /**
+   * The tip step: give every nail in the set `shape`, `mm` long on the index finger and scaled
+   * to each finger, then start designing. `null` keeps scanned nails' natural tips. Nails
+   * without a scan get a standard-size nail bed to build the tip on. Meant for before any
+   * charms are placed: it isn't an undo step.
+   */
+  setAllTips: (shape: TipShape | null, mm: number) => void
+  /** Leave the tip step without changing any nail. */
+  skipTips: () => void
+  /** Leave the tip step backwards: to the "all scanned" check after scanning, else to the sets. */
+  backFromTips: () => void
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
@@ -317,7 +327,9 @@ export const useDesign = create<DesignState>()(
             scanFirst: scan || undefined,
             only: one,
           }
-          return { sets: { ...s.sets, [created.id]: created }, ...enter(created), ...noHistory() }
+          // Scanning comes first; otherwise go straight to picking tips.
+          const next = scan ? enter(created) : { ...load(created), view: 'tips' as View }
+          return { sets: { ...s.sets, [created.id]: created }, ...next, ...noHistory() }
         }),
       openSet: (id) =>
         set((s) => (s.sets[id] ? { ...enter(s.sets[id]), ...noHistory() } : {})),
@@ -384,7 +396,7 @@ export const useDesign = create<DesignState>()(
       }),
       finishScanning: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
-        return active && !nextToScan(active) ? load(active) : {}
+        return active && !nextToScan(active) ? { ...load(active), view: 'tips' } : {}
       }),
       redoLastScan: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
@@ -395,24 +407,38 @@ export const useDesign = create<DesignState>()(
         return { activeFinger: last, sets: { ...s.sets, [updated.id]: updated }, ...noHistory() }
       }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
-      setTip: (finger, tip) => set((s) => {
+      setAllTips: (shape, mm) => set((s) => {
         const id = s.activeSetId
         const active = id ? s.sets[id] : undefined
-        const original = active?.scans?.[finger]
-        if (!id || !active || !original ||
-          (original.tip?.shape === tip.shape && original.tip.extension === tip.extension)) return {}
-        const scan = { ...original, tip }
-        const designs = {
-          ...s.designs,
-          [finger]: reprojectScannedCharms(s.designs[finger], original, scan),
+        if (!id || !active) return {}
+        const scans: Partial<Record<FingerId, MeasuredNail>> = { ...active.scans }
+        const designs = { ...s.designs }
+        for (const f of setFingers(active)) {
+          const scan = scans[f.id]
+          const next = shape === null
+            // A standard nail has no natural tip: going back to one means the standard gel-x tip.
+            ? scan && !scan.standard ? { ...scan, tip: undefined } : undefined
+            : {
+                ...(scan ?? standardNail(s.sizes[f.id])),
+                tip: { shape, extension: fingerTipLength(shape, mm, f.name) },
+              }
+          if (next) scans[f.id] = next
+          else delete scans[f.id]
+          if (scan && next) designs[f.id] = reprojectScannedCharms(designs[f.id], scan, next)
         }
-        return tracked(s, {
+        return {
           designs,
-          sets: {
-            ...s.sets,
-            [id]: { ...active, designs, scans: { ...active.scans, [finger]: scan }, updatedAt: Date.now() },
-          },
-        })
+          view: 'hands',
+          sets: { ...s.sets, [id]: { ...active, designs, scans, updatedAt: Date.now() } },
+          ...noHistory(),
+        }
+      }),
+      skipTips: () => set({ view: 'hands' }),
+      backFromTips: () => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        return active?.scanFirst
+          ? { view: 'scan', activeFinger: null }
+          : { view: 'sets', activeSetId: null, activeFinger: null, selectedCharmId: null, ...noHistory() }
       }),
       setSize: (finger, size) => set((s) => tracked(s, edit(s, { sizes: { ...s.sizes, [finger]: size } }))),
       saveFinger: (finger) =>

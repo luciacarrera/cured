@@ -1,3 +1,4 @@
+import { MAX_TIP_MM, TIP_MIN_MM, type MeasuredNail, type TipShape } from '../scanning/nailShell'
 import type { FingerId, FingerName, Hand, NailSet } from '../types'
 
 export interface FingerInfo {
@@ -30,6 +31,24 @@ export const NAIL_SIZES: { width: number; length: number }[] = [
 
 export const DEFAULT_SIZE: Record<FingerName, number> = {
   thumb: 1, index: 5, middle: 3, ring: 6, pinky: 9,
+}
+
+/** How long each finger's tip is next to the index finger's, so a set looks even across the hand. */
+export const TIP_LENGTH_RATIO: Record<FingerName, number> = {
+  thumb: 1.15, index: 1, middle: 1.05, ring: 1, pinky: 0.8,
+}
+
+/** One length for the whole set (the index finger's), scaled to `finger`, within what `shape` needs. */
+export const fingerTipLength = (shape: TipShape, mm: number, finger: FingerName) =>
+  Math.round(Math.min(MAX_TIP_MM, Math.max(TIP_MIN_MM[shape], mm * TIP_LENGTH_RATIO[finger])) * 10) / 10
+
+/**
+ * A nail bed for a standard size, so a tip shape and length can be built onto it the same
+ * way as onto a scanned nail. The width matches the gel-x size; the rest is a typical nail.
+ */
+export function standardNail(size: number): MeasuredNail {
+  const { width } = NAIL_SIZES[size] ?? NAIL_SIZES[NAIL_SIZES.length - 1]
+  return { width, length: width * 1.1, frontRise: width * 0.16, sideRise: 0.8, standard: true }
 }
 
 /** The same finger on the other hand: L-index <-> R-index. */

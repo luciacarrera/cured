@@ -208,6 +208,18 @@ body {
   box-shadow: 0 2px 6px rgb(27 42 74 / 0.3);
 }
 
+/* Tip length slider: the stretch below the tip shape's minimum (--min, set inline) is pink,
+ * since the thumb can't go there. Firefox paints the whole track itself, with no progress bar. */
+.charm-slider.has-min::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #f8c8dc 0 var(--min), var(--color-baby-400) var(--min) var(--fill), var(--color-baby-100) var(--fill));
+}
+.charm-slider.has-min::-moz-range-track {
+  background: linear-gradient(to right, #f8c8dc 0 var(--min), var(--color-baby-400) var(--min) var(--fill), var(--color-baby-100) var(--fill));
+}
+.charm-slider.has-min::-moz-range-progress {
+  background: transparent;
+}
+
 /* Twinkling sparkles — motion only when the user hasn't asked to reduce it. */
 @keyframes twinkle {
   0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }

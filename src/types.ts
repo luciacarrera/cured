@@ -30,7 +30,8 @@ export interface PlacedCharm {
 
 import type { MeasuredNail } from './scanning/nailShell'
 
-export type View = 'sets' | 'hands' | 'editor' | 'scan'
+/** `tips` picks one tip shape and length for the whole set, right after it's made or scanned. */
+export type View = 'sets' | 'hands' | 'editor' | 'scan' | 'tips'
 
 /** One full set of ten press-ons, saved in the library. */
 export interface NailSet {
