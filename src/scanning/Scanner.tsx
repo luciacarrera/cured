@@ -56,6 +56,8 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
   const [cameraTop, setCameraTop] = useState(false)
   const [images, setImages] = useState<Photos>({})
   const [results, setResults] = useState<ScanResults>({})
+  // Set by the Review step once the 3D nail builds; a scan that can't build isn't saved.
+  const [built, setBuilt] = useState(false)
 
   const photoView = step !== 'review' && images[step] ? step : null
   const live = step !== 'review' && !images[step]
@@ -173,6 +175,7 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
 
   function goTo(next: Step) {
     setError('')
+    setBuilt(false)
     setStep(next)
   }
 
@@ -306,7 +309,7 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
   }
   if (step === 'side' && photoView) primaryAction = { label: 'Review', onClick: () => goTo('review'), disabled: !ready }
   if (step === 'side' && live && ready) secondaryAction = { label: 'Skip side', onClick: () => goTo('review') }
-  if (step === 'review') primaryAction = { label: last ? 'Finish' : 'Next nail', onClick: saveNail, disabled: !ready }
+  if (step === 'review') primaryAction = { label: last ? 'Finish' : 'Next nail', onClick: saveNail, disabled: !ready || !built }
 
   const cameraStatus = error
     || (loading ? 'Starting camera…' : cameraOn ? 'Pinch to zoom' : 'Tap the shutter to start')
@@ -398,7 +401,7 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
 
             {step === 'review' && outline && (
               <Suspense fallback={<StatusChip>Loading 3D…</StatusChip>}>
-                <NailShellPreview outline={outline} front={front} side={side} unit={unit} setUnit={setUnit}
+                <NailShellPreview outline={outline} front={front} side={side} unit={unit} setUnit={setUnit} onBuilt={setBuilt}
                   estimated={Boolean(current('front')?.profileEstimated || current('side')?.profileEstimated)} />
               </Suspense>
             )}
@@ -443,7 +446,14 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
             })}
           </nav>
           <div className="landscape:flex-1" />
-          <div className="flex flex-col gap-2.5 portrait:flex-row">
+          <div className="flex flex-col gap-2.5 portrait:flex-row portrait:items-center">
+            {/* Review waits for the top photo's size, which is set on that step. */}
+            {(step === 'front' || step === 'side') && images.top && !outline && (
+              <button type="button" onClick={() => goTo('top')}
+                className="text-sm font-semibold text-rose-700 underline underline-offset-2">
+                Top photo needs a size
+              </button>
+            )}
             {secondaryAction && (
               <button type="button" className={secondary} onClick={secondaryAction.onClick}>{secondaryAction.label}</button>
             )}

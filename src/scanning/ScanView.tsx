@@ -161,7 +161,10 @@ export default function ScanView({
   const [calibrationDismissed, setCalibrationDismissed] = useState(false)
   const [knownWidth, setKnownWidth] = useState('')
   const defaultScaleMethod = view === 'top' ? 'ai' : 'reference'
-  const [scaleMethod, setScaleMethod] = useState<'reference' | 'width' | 'ai'>(defaultScaleMethod)
+  type ScaleMethod = 'reference' | 'width' | 'ai'
+  const [scaleMethod, setScaleMethod] = useState<ScaleMethod>(defaultScaleMethod)
+  // The method in use before a known size was typed, restored when the field is cleared.
+  const [methodBeforeWidth, setMethodBeforeWidth] = useState<ScaleMethod>(defaultScaleMethod)
 
   useEffect(() => {
 
@@ -536,6 +539,7 @@ export default function ScanView({
 
   function tapReference() {
     setScaleMethod('reference')
+    setKnownWidth('')
     setRefPoints([])
     setTool('calibrate')
     setShow(true)
@@ -786,7 +790,12 @@ export default function ScanView({
                   onChange={event => {
                     const value = event.target.value
                     setKnownWidth(value)
-                    setScaleMethod(Number(value) > 0 ? 'width' : defaultScaleMethod)
+                    if (Number(value) > 0) {
+                      if (scaleMethod !== 'width') setMethodBeforeWidth(scaleMethod)
+                      setScaleMethod('width')
+                    } else if (value === '' && scaleMethod === 'width') {
+                      setScaleMethod(methodBeforeWidth)
+                    }
                   }}
                   className="h-11 min-w-0 flex-1 rounded-xl border border-chrome bg-white px-3 text-base text-navy-700" />
                 mm
@@ -794,9 +803,10 @@ export default function ScanView({
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className={pill} onClick={tapReference}>Tap a reference</button>
-              {view === 'top' && (rejectedEstimate || virtualError) && !virtualBusy && (
+              {view === 'top' && (scaleMethod !== 'ai' || rejectedEstimate || virtualError) && !virtualBusy && (
                 <button type="button" className={pill} disabled={!mask} onClick={() => {
                   setScaleMethod('ai')
+                  setKnownWidth('')
                   setAppliedCandidate(undefined)
                   setVirtualRetry(value => value + 1)
                 }}>Estimate again</button>

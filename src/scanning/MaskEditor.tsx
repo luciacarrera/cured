@@ -34,6 +34,8 @@ export default function MaskEditor({
 
   const drawing = useRef(false)
   const pressing = useRef(false)
+  // The one pointer a press or brush stroke follows; a second finger is ignored.
+  const pointer = useRef<number | null>(null)
   const last = useRef<Point | null>(null)
 
   const [ready, setReady] = useState(false)
@@ -231,6 +233,9 @@ export default function MaskEditor({
 
   function finish(e: PointerEvent<HTMLCanvasElement>) {
 
+    if (e.pointerId !== pointer.current) return
+    pointer.current = null
+
     if (pressing.current) {
       pressing.current = false
       onPoint(getPoint(e), 'up')
@@ -283,12 +288,13 @@ export default function MaskEditor({
 
         onPointerDown={e => {
 
-          if (!ready || busy) return
+          if (!ready || busy || pointer.current !== null) return
 
           const point = getPoint(e)
 
           if (!brushMode) {
             e.currentTarget.setPointerCapture(e.pointerId)
+            pointer.current = e.pointerId
             pressing.current = true
             onPoint(point, 'down')
             return
@@ -297,6 +303,7 @@ export default function MaskEditor({
           if (!show) return
 
           e.currentTarget.setPointerCapture(e.pointerId)
+          pointer.current = e.pointerId
 
           drawing.current = true
           last.current = point
@@ -312,6 +319,8 @@ export default function MaskEditor({
             x: e.clientX - rect.left,
             y: e.clientY - rect.top,
           })
+
+          if (e.pointerId !== pointer.current) return
 
           if (pressing.current) {
             onPoint(getPoint(e), 'move')

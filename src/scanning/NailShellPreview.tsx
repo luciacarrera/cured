@@ -7,13 +7,15 @@ import type { CalibratedOutline, CalibratedProfile } from './nailShell'
 import { ARCH_COLOR, LENGTH_COLOR, NumbersCard, StatusChip, WIDTH_COLOR, type NumberRow, type ScanUnit } from './scanUi'
 
 /** The Review step: the scanned nail in 3D with its key numbers. */
-export default function NailShellPreview({ outline, front, side, estimated, unit, setUnit }: {
+export default function NailShellPreview({ outline, front, side, estimated, unit, setUnit, onBuilt }: {
   outline: CalibratedOutline
   front: CalibratedProfile | null
   side: CalibratedProfile | null
   estimated: boolean
   unit: ScanUnit
   setUnit: (unit: ScanUnit) => void
+  /** Whether a printable shell came out of these measurements. */
+  onBuilt: (built: boolean) => void
 }) {
   const labelPortal = useRef<HTMLDivElement>(null)
   const result = useMemo(() => {
@@ -30,6 +32,7 @@ export default function NailShellPreview({ outline, front, side, estimated, unit
   }, [outline, front, side])
   const mesh = result.mesh
   useEffect(() => () => mesh?.dispose(), [mesh])
+  useEffect(() => onBuilt(Boolean(mesh)), [mesh, onBuilt])
 
   const dimensions = useMemo(() => {
     if (!mesh || !mesh.boundingBox) return null
