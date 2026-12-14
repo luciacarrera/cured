@@ -2,6 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from '
 import { FINGERS } from '../data/fingers'
 import { HAND_ART, HAND_OUTLINES, NAIL_SPOTS, type NailSpot } from '../data/handArt'
 import { DEFAULT_RESIN, nailTint } from '../data/resinColors'
+import { LockedNail } from './LockedNail'
 import { ResinStripes, resinFill } from './ResinStripes'
 import type { FingerId, Hand, PlacedCharm, ResinColor } from '../types'
 import type { NailBase } from '../three/loadNail'
@@ -35,6 +36,7 @@ interface Props {
   nail: NailBase | null
   onSelect: (id: FingerId) => void
   assignMode?: boolean
+  /** Nails that can't be picked: greyed out and struck through. */
   disabledFingers?: string[]
   /** Lines of text drawn between the hands (hidden on small screens, where it would be tiny). */
   hint?: string[]
@@ -108,6 +110,7 @@ export function HandsIllustration({
 
   const ariaLabel = (id: FingerId, label: string) => {
     const name = label.toLowerCase()
+    if (!assignMode && disabledFingers.includes(id)) return `${label} nail, not in this set`
     if (assignMode) return `Assign scan to ${name}`
     if (!copy) return `Design ${name} nail`
     if (!copy.source) return `Copy from ${name} nail`
@@ -193,15 +196,15 @@ export function HandsIllustration({
       {FINGERS.map(({ id, label }) => {
         const s = NAIL_SPOTS[id]
         const charms = designs[id] ?? []
-        const on = active === id
-        const isSource = copy?.source === id
         const disabled = disabledFingers.includes(id)
+        const on = active === id && !disabled
+        const isSource = copy?.source === id
         const isTarget = copy?.targets.includes(id) ?? false
         return (
           <g
             key={id}
             transform={`translate(${s.cx} ${s.cy}) rotate(${s.angle})`}
-            className="cursor-pointer outline-none"
+            className={`outline-none ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
             role="button"
             tabIndex={disabled ? -1 : 0}
             aria-disabled={disabled || undefined}
@@ -213,7 +216,7 @@ export function HandsIllustration({
               cancelPress()
             }}
             onPointerDown={(e) => {
-              if (onLongPress) startPress(e, () => onLongPress(id))
+              if (onLongPress && !disabled) startPress(e, () => onLongPress(id))
             }}
             onPointerMove={movePress}
             onPointerUp={cancelPress}
@@ -241,6 +244,7 @@ export function HandsIllustration({
             {/* generous, invisible hit area */}
             <ellipse rx={s.rx + HIT_PAD_X} ry={s.ry + HIT_PAD_Y} fill="transparent" />
             {tint && <ellipse rx={s.rx} ry={s.ry} {...tint} />}
+            {disabled && <LockedNail rx={s.rx} ry={s.ry} />}
             <ellipse
               rx={s.rx + 2}
               ry={s.ry + 2}

@@ -20,10 +20,31 @@ export const centerHit: { fn: CenterRaycast | null } = { fn: null }
 
 /**
  * The closest size / rotation to the one requested that a charm can take without moving any
- * charm on the open nail (registered by the editor canvas; used by the sliders and by
- * pinch / twist). `shortest` turns the short way round, as a twist does.
+ * charm on the open nail (registered by the editor canvas; used by the sliders and by the
+ * charm box). `shortest` turns the short way round, as dragging the rotate handle does.
  */
 export const charmLimits: {
   scale: ((id: string, requested: number) => number) | null
   spin: ((id: string, requested: number, shortest: boolean) => number) | null
 } = { scale: null, spin: null }
+
+/**
+ * The box drawn over the selected charm (CharmBox, outside the canvas) and what the canvas
+ * tells it each frame: where the charm's middle is on the page, and which way a drag round
+ * it turns the charm.
+ */
+export const charmBox: {
+  el: HTMLDivElement | null
+  middle: { x: number; y: number }
+  turnDir: 1 | -1
+} = { el: null, middle: { x: 0, y: 0 }, turnDir: 1 }
+
+/**
+ * Saves and puts back the editor camera (registered by the canvas). The two-finger undo tap
+ * also nudges the view, so the tap remembers the view when the first finger lands and puts
+ * it back once it knows the touch was a tap, not a pan or zoom.
+ */
+export const viewSnapshot: { take: (() => void) | null; restore: (() => void) | null } = {
+  take: null,
+  restore: null,
+}

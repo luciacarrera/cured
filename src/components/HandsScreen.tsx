@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FINGERS, otherHandFinger } from '../data/fingers'
+import { FINGERS, lockedFingers, otherHandFinger, setFingers } from '../data/fingers'
 import { useDesign } from '../store/designStore'
 import { isMultiColor } from '../data/resinColors'
 import { exportStl, type ExportMode } from '../three/exportStl'
@@ -7,6 +7,7 @@ import type { NailBase } from '../three/loadNail'
 import type { SaveResult } from '../platform'
 import type { FingerId, Hand } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
+import { HistoryButtons } from './HistoryButtons'
 import { FlipToggle } from './FlipToggle'
 import { HandsIllustration } from './HandsIllustration'
 
@@ -22,11 +23,15 @@ const nailCount = (n: number) => (n === 1 ? '1 nail' : `${n} nails`)
 export function HandsScreen({ nail }: { nail: NailBase | null }) {
   const designs = useDesign((s) => s.designs)
   const scans = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId]?.scans : undefined)
+  /** In a one-nail set, the only nail that can be designed; the other nine are locked. */
+  const only = useDesign((s) => s.activeSetId ? s.sets[s.activeSetId]?.only : undefined)
   const sizes = useDesign((s) => s.sizes)
   const nailColor = useDesign((s) => s.color)
   const openFinger = useDesign((s) => s.openFinger)
   const clearAll = useDesign((s) => s.clearAll)
   const copyDesign = useDesign((s) => s.copyDesign)
+  const beginBatch = useDesign((s) => s.beginBatch)
+  const endBatch = useDesign((s) => s.endBatch)
   const backToSets = useDesign((s) => s.backToSets)
   const setName = useDesign((s) => (s.activeSetId ? s.sets[s.activeSetId]?.name : undefined) ?? 'Untitled set')
   const [busy, setBusy] = useState(false)
@@ -42,7 +47,9 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
   const [handFrom, setHandFrom] = useState<Hand | null>(null)
   const [flipHand, setFlipHand] = useState(true)
 
-  const decorated = Object.values(designs).filter((d) => d.length > 0).length
+  const fingers = setFingers({ only })
+  const locked = lockedFingers({ only })
+  const decorated = fingers.filter((f) => designs[f.id].length > 0).length
   const totalCharms = Object.values(designs).reduce((n, d) => n + d.length, 0)
   const multiColor = isMultiColor({ color: nailColor, designs })
   /** Multi-colour sets also offer a single combined STL, from a dropdown on the button. */
@@ -70,7 +77,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
       // While a file is waiting for a tap, only the main button shows, and it saves that file.
       const result = pendingSave
         ? await pendingSave()
-        : await exportStl({ name: setName, color: nailColor, designs, sizes, scans }, mode)
+        : await exportStl({ name: setName, color: nailColor, designs, sizes, scans, only }, mode)
       setPendingSave(result.status === 'needs-tap' ? () => result.retry : null)
     } catch (e) {
       setPendingSave(null)
@@ -140,9 +147,12 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
 
   const finishHandCopy = () => {
     if (handFrom) {
+      // One undo step for the whole hand.
+      beginBatch('hand-copy')
       for (const f of handFingers(handFrom)) {
         copyDesign(f.id, [otherHandFinger(f.id)], { flip: flipHand, mode: 'replace' })
       }
+      endBatch('hand-copy')
     }
     setHandFrom(null)
     setCopy(null)
@@ -176,7 +186,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
               ✦
             </span>
           </h1>
-          <p className="mt-1.5 font-pixel text-xl text-navy-500 tabular-nums">{decorated}/10 nails done</p>
+          <p className="mt-1.5 font-pixel text-xl text-navy-500 tabular-nums">{decorated}/{fingers.length} {fingers.length === 1 ? 'nail' : 'nails'} done</p>
         </div>
         <div className="flex flex-col items-end gap-1">
           {copy ? (
@@ -197,14 +207,18 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-end gap-1">
+              <HistoryButtons />
               {totalCharms > 0 && (
                 <>
                   <button type="button" onClick={() => setConfirmReset(true)} className={quietButton}>
                     Reset
                   </button>
-                  <button type="button" onClick={() => startCopy(null)} className={quietButton}>
-                    Copy design
-                  </button>
+                  {/* A one-nail set has nowhere to copy a design to. */}
+                  {!only && (
+                    <button type="button" onClick={() => startCopy(null)} className={quietButton}>
+                      Copy design
+                    </button>
+                  )}
                 </>
               )}
               <div className="flex">
@@ -236,7 +250,9 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
         </p>
       ) : (
         // On phones the in-drawing hint would be too small, so show it as text instead.
-        <p className="mt-6 text-center font-pixel text-xl text-navy-500 sm:hidden">Tap a nail to design</p>
+        <p className="mt-6 text-center font-pixel text-xl text-navy-500 sm:hidden">
+          {only ? 'Tap your nail to design' : 'Tap a nail to design'}
+        </p>
       )}
 
       <div className="min-h-[320px] w-full flex-1">
@@ -245,18 +261,19 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
           nailColor={nailColor}
           nail={nail}
           onSelect={onNailTap}
-          onLongPress={onLongPress}
-          onHandLongPress={onHandLongPress}
+          onLongPress={only ? undefined : onLongPress}
+          onHandLongPress={only ? undefined : onHandLongPress}
+          disabledFingers={locked}
           onHandSelect={copy && !copy.source ? onHandTap : undefined}
           copy={copy ?? undefined}
-          hint={copy ? undefined : ['Tap a nail', 'to design']}
+          hint={copy ? undefined : [only ? 'Tap your nail' : 'Tap a nail', 'to design']}
         />
       </div>
 
       <ConfirmDialog
         open={confirmReset}
         title="Reset all nails?"
-        message={`This removes ${totalCharms === 1 ? 'the 1 charm' : `all ${totalCharms} charms`} from all ten nails.`}
+        message={`This removes ${totalCharms === 1 ? 'the 1 charm' : `all ${totalCharms} charms`}${only ? ' from your nail' : ' from all ten nails'}.`}
         confirmLabel="Reset"
         onConfirm={() => {
           clearAll()

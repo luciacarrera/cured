@@ -5,7 +5,7 @@ import { ControlBar, Icon, IconButton, Shutter, StatusChip, type ScanUnit } from
 import type { MeasuredNail } from './nailShell'
 import { HandsMiniIcon } from '../components/HandsMiniIcon'
 import { ScanProgress } from '../components/ScanProgress'
-import { FINGERS, fingerInfo } from '../data/fingers'
+import { fingerInfo, type FingerInfo } from '../data/fingers'
 import type { FingerId } from '../types'
 
 const NailShellPreview = lazy(() => import('./NailShellPreview'))
@@ -30,9 +30,11 @@ const primary =
 const secondary =
   'min-h-12 rounded-full border border-chrome bg-white/70 px-5 font-display text-base font-medium text-navy-500 transition hover:bg-white'
 
-export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }: {
+export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, onCancel }: {
   finger: FingerId
-  /** Nails already scanned in this set, in finger order. */
+  /** The set's nails, in scan order: all ten, or just one. */
+  fingers: FingerInfo[]
+  /** Nails already scanned in this set, in scan order. */
   scanned: number
   onRedo: () => void
   onUseScan: (scan: MeasuredNail) => void
@@ -69,7 +71,7 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
   const side = current('side')?.profile ?? null
   const outlineDetected = Boolean(current('top')?.outlineDetected)
   const ready = Boolean(outline && (front || side))
-  const last = scanned === FINGERS.length - 1
+  const last = scanned === fingers.length - 1
 
   function pinchDistance() {
     const [first, second] = touches.current.values()
@@ -324,14 +326,14 @@ export default function Scanner({ finger, scanned, onRedo, onUseScan, onCancel }
           <span className="y2k-chrome-text" data-text="Cured">Cured</span>
           <span className="sparkle ml-1.5 text-lg" aria-hidden="true">✦</span>
         </h1>
-        <HandsMiniIcon active={finger} done={FINGERS.slice(0, scanned).map(f => f.id)} decorative
+        <HandsMiniIcon active={finger} done={fingers.slice(0, scanned).map(f => f.id)} decorative
           className="h-9 w-auto shrink-0" />
         <h2 className="min-w-0 truncate font-display text-3xl font-bold tracking-wide">
           <span className="y2k-chrome-text" data-text={label}>{label}</span>
         </h2>
         <div className="flex-1" />
         <IconButton label="Quit scanning" onClick={onCancel} className="sm:order-last"><Icon name="close" /></IconButton>
-        <ScanProgress scanned={scanned} onRedo={onRedo} className="w-full sm:w-64" />
+        <ScanProgress fingers={fingers} scanned={scanned} onRedo={onRedo} className="w-full sm:w-64" />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 sm:px-6 landscape:flex-row">

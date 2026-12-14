@@ -1,15 +1,17 @@
-import { FINGERS } from '../data/fingers'
+import type { FingerInfo } from '../data/fingers'
 
 interface Props {
+  /** The set's nails, in scan order: all ten, or just one. */
+  fingers: FingerInfo[]
   scanned: number
   /** Scan the previous nail again; offered once at least one nail is scanned. */
   onRedo: () => void
   className?: string
 }
 
-/** How far through the ten nails the set is, for the scanner's header. */
-export function ScanProgress({ scanned, onRedo, className = 'w-64' }: Props) {
-  const current = Math.min(scanned + 1, FINGERS.length)
+/** How far through its nails the set is, for the scanner's header. */
+export function ScanProgress({ fingers, scanned, onRedo, className = 'w-64' }: Props) {
+  const current = Math.min(scanned + 1, fingers.length)
   return (
     <div className={`flex shrink-0 flex-col gap-1.5 ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
@@ -23,18 +25,18 @@ export function ScanProgress({ scanned, onRedo, className = 'w-64' }: Props) {
           </button>
         ) : <span />}
         <p className="font-pixel text-xl leading-none text-navy-500 tabular-nums">
-          {current}/{FINGERS.length} nails
+          {current}/{fingers.length} {fingers.length === 1 ? 'nail' : 'nails'}
         </p>
       </div>
       <div
         role="progressbar"
         aria-label="Nails scanned"
         aria-valuemin={0}
-        aria-valuemax={FINGERS.length}
+        aria-valuemax={fingers.length}
         aria-valuenow={scanned}
         className="flex gap-1"
       >
-        {FINGERS.map((f, i) => (
+        {fingers.map((f, i) => (
           <span
             key={f.id}
             className={`h-2.5 flex-1 rounded-[3px] transition-colors ${

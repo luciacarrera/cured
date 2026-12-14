@@ -8,7 +8,7 @@ import { ScanComplete } from './components/ScanComplete'
 import { useDesign } from './store/designStore'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { useNail } from './three/loadNail'
-import { fingerInfo } from './data/fingers'
+import { fingerInfo, setFingers } from './data/fingers'
 
 const Scanner = lazy(() => import('./scanning/Scanner'))
 
@@ -47,6 +47,7 @@ export default function App() {
             <Scanner
               key={activeFinger}
               finger={activeFinger}
+              fingers={setFingers(activeSet)}
               scanned={scanned}
               onRedo={redoLastScan}
               onUseScan={(scan) => {
@@ -74,7 +75,7 @@ export default function App() {
         </div>
       ) : view === 'scan' && activeSet ? (
         <div className="h-full overflow-y-auto">
-          <ScanComplete onRedoLast={redoLastScan} onDone={finishScanning} />
+          <ScanComplete fingers={setFingers(activeSet)} onRedoLast={redoLastScan} onDone={finishScanning} />
         </div>
       ) : view === 'sets' || !activeSet ? (
         <SetsScreen nail={nail} />
