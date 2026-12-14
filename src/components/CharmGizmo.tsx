@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { batchUntilRelease, useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
+import { hiddenFromCamera } from '../three/occlusion'
 import { charmBox, charmLimits } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
 
@@ -14,7 +15,16 @@ const MIN_SIDE = 40
  * Inside the canvas: fits the box (CharmBox) round the selected charm every frame, so it
  * follows the charm as it moves and as the camera turns. The box turns with the charm.
  */
-export function CharmBoxTracker({ charm, matrix }: { charm: PlacedCharm | null; matrix: THREE.Matrix4 | null }) {
+export function CharmBoxTracker({
+  charm,
+  matrix,
+  blockers,
+}: {
+  charm: PlacedCharm | null
+  matrix: THREE.Matrix4 | null
+  /** The nail and skin, which hide the box when the charm is behind them. */
+  blockers: () => THREE.Mesh[]
+}) {
   const { camera, size, gl } = useThree()
   const v = useMemo(() => new THREE.Vector3(), [])
   const view = useMemo(() => new THREE.Vector3(), [])
@@ -26,7 +36,7 @@ export function CharmBoxTracker({ charm, matrix }: { charm: PlacedCharm | null; 
   useFrame(() => {
     const el = charmBox.el
     if (!el) return
-    if (!charm || !matrix) {
+    if (!charm || !matrix || hiddenFromCamera(blockers(), camera, charm.type, matrix)) {
       el.style.visibility = 'hidden'
       return
     }
