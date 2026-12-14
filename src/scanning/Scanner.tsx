@@ -1,7 +1,7 @@
 import AngleGuide from './AngleGuide'
 import AutoDetection from './HybridDetection'
 
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 
 type View = 'top' | 'front' | 'side'
 
@@ -15,6 +15,12 @@ const instructions: Record<View, string> = {
 
 const maxFrameScale = 1.4
 
+/**
+ * Whether the person is scanning with the camera (rather than uploads), so the
+ * scanner for the next nail can switch it back on without another tap.
+ */
+let keepCameraOn = false
+
 const primary =
   'y2k-gloss rounded-full px-7 py-3 font-display text-base font-semibold transition disabled:opacity-50'
 
@@ -23,7 +29,9 @@ const secondary =
 
 import type { MeasuredNail } from './nailShell'
 
-export default function Scanner({ onUseScan, onCancel }: {
+export default function Scanner({ progress, onUseScan, onCancel }: {
+  /** Shown under the header on every step, e.g. which finger is being scanned. */
+  progress?: ReactNode
   onUseScan: (scan: MeasuredNail) => void
   onCancel: () => void
 }) {
@@ -133,6 +141,7 @@ export default function Scanner({ onUseScan, onCancel }: {
 
       if (request === requestRef.current) {
         setCameraOn(true)
+        keepCameraOn = true
       }
     } catch {
       if (request === requestRef.current) {
@@ -145,6 +154,11 @@ export default function Scanner({ onUseScan, onCancel }: {
       }
     }
   }
+
+  useEffect(() => {
+    if (keepCameraOn) startCamera()
+    // Only when this nail's scanner first appears.
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -238,6 +252,7 @@ export default function Scanner({ onUseScan, onCancel }: {
     }
 
     stopCamera()
+    keepCameraOn = false
     setLoading(true)
 
     reader.readAsDataURL(file)
@@ -283,14 +298,15 @@ export default function Scanner({ onUseScan, onCancel }: {
     })
   }
 
-  function retake() {
+  function retake(angle: View = view) {
     stopCamera()
     setReview(false)
     setError('')
+    setView(angle)
 
     setImages(previous => {
       const updated = { ...previous }
-      delete updated[view]
+      delete updated[angle]
       return updated
     })
   }
@@ -321,6 +337,8 @@ export default function Scanner({ onUseScan, onCancel }: {
 
       </header>
 
+      {progress}
+
       {!review && <div
         className="mx-auto w-full max-w-xl px-5 pb-5 md:max-w-[var(--capture-width)]"
         style={{
@@ -331,13 +349,15 @@ export default function Scanner({ onUseScan, onCancel }: {
         } as CSSProperties}
       >
 
-        {/* Title */}
-
-        <h2 className="text-center font-display text-2xl font-semibold text-navy-700">
-            {view === 'top' ? 'Scan one nail' : `Add ${view} photo`}
-        </h2>
-
+        {/* Front and side photos need angle help; the top photo is explained by the progress strip. */}
+        {view !== 'top' && (
+          <>
+            <h2 className="text-center font-display text-2xl font-semibold text-navy-700">
+              {`Add ${view} photo`}
+            </h2>
             <AngleGuide view={view} />
+          </>
+        )}
 
 {/* Camera */}
 
@@ -534,7 +554,7 @@ export default function Scanner({ onUseScan, onCancel }: {
 </button>
 <button
                   className={secondary}
-                  onClick={retake}
+                  onClick={() => retake()}
                   disabled={loading}
                 >
                   Retake
@@ -563,7 +583,10 @@ export default function Scanner({ onUseScan, onCancel }: {
 
                   <button
                     className={secondary}
-                    onClick={stopCamera}
+                    onClick={() => {
+                      keepCameraOn = false
+                      stopCamera()
+                    }}
                   >
                     Stop
                   </button>
@@ -649,7 +672,7 @@ export default function Scanner({ onUseScan, onCancel }: {
 
       {images.top && (
         <div hidden={!review} className="pb-3">
-          <AutoDetection images={images} cameraTop={cameraTop} requestedView={view} onCapture={selectView} onUseScan={onUseScan} />
+          <AutoDetection images={images} cameraTop={cameraTop} requestedView={view} visible={review} onCapture={selectView} onRetake={retake} onUseScan={onUseScan} />
         </div>
       )}
     </main>

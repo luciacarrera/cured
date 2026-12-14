@@ -1,13 +1,14 @@
 import { formatMillimeters, formatPhotoMeasurement, type MeasurementUnit } from './measurementUnits'
 import { compareNailUNet, selectionOverlap } from './nailCandidate'
 import './scan-layout.css'
-import { estimateAutomaticScale, evaluateDepthCandidate } from './metricCandidates'
+import { estimateAutomaticScale, evaluateDepthCandidate, isPhotoMarker } from './metricCandidates'
 import { compareMoGeBase } from './virtualCalibration'
 import { usableNailScale } from './virtualCalibration'
 import type { VirtualCalibration } from './virtualCalibration'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
 import MaskEditor from './MaskEditor'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { Point } from './MaskEditor'
 
 import { compareNailYOLO, yoloSegment } from './yoloNail'
@@ -39,17 +40,29 @@ const views: View[] = ['top', 'front', 'side']
 const button =
   'rounded-full border border-chrome bg-white/80 px-4 py-2 text-sm font-semibold text-navy-500'
 
+// The backend reads the printed markers; without it there is nothing to print.
+const markerSupported = Boolean(import.meta.env.VITE_CURED_SCALE_ORIGIN || import.meta.env.DEV)
+const markerDownloads = [
+  { label: '30 mm marker', files: [['calibration-marker-30mm.svg', 'SVG'], ['calibration-marker-30mm-a4.pdf', 'PDF · A4']] },
+  { label: '1¼ in marker', files: [['calibration-marker-1.25in.svg', 'SVG'], ['calibration-marker-1.25in-letter.pdf', 'PDF · Letter']] },
+] as const
+
 export default function HybridDetection({
   images,
   requestedView,
   cameraTop = false,
+  visible = true,
   onCapture,
+  onRetake,
   onUseScan,
 }: {
   images: Partial<Record<View, string>>
   cameraTop?: boolean
+  /** False while the scanner shows the camera instead of this review. */
+  visible?: boolean
   requestedView?: View
   onCapture: (view: View) => void
+  onRetake: (view: View) => void
   onUseScan: (scan: MeasuredNail) => void
 }) {
   const [view, setView] = useState<View>('top')
@@ -120,6 +133,8 @@ export default function HybridDetection({
         <div key={item} hidden={view !== item}>
           <ScanView key={images[item]} source={images[item]} view={item} guidedCapture={item === 'top' && cameraTop}
             unit={unit} setUnit={setUnit} setResults={setResults}
+            onRetake={item === 'top' ? () => onRetake('top') : undefined}
+            active={visible && view === item}
             estimatedChordMM={outline && item !== 'top'
               ? (item === 'front' ? outline.measurement.maxWidthPixels : outline.measurement.lengthPixels) * outline.mmPerPixel
               : undefined} />
@@ -201,7 +216,12 @@ function ScanView({
   setUnit,
   setResults,
   estimatedChordMM,
+  onRetake,
+  active,
 }: {
+  onRetake?: () => void
+  /** Whether this view is on screen; a modal opened while hidden would block the page. */
+  active: boolean
   source: string
   guidedCapture: boolean
   estimatedChordMM?: number
@@ -313,6 +333,8 @@ function ScanView({
   }
 
   const scaleOptions = useRef<HTMLDetailsElement>(null)
+  // The popup shows once per photo; ScanView remounts for each new photo.
+  const [calibrationDismissed, setCalibrationDismissed] = useState(false)
   const [knownWidth, setKnownWidth] = useState('')
   const [scaleMethod, setScaleMethod] = useState<'reference' | 'width' | 'ai'>(view === 'top' ? 'ai' : 'reference')
 
@@ -595,7 +617,7 @@ function ScanView({
   useEffect(() => {
     const result: ScanResult = { source, outlineDetected: view === 'top' && Boolean(geometry), curveSet: Boolean(markedCurve), profileEstimated: automaticProfileScale > 0 }
     if (calibrated && view === 'top' && geometry) {
-      result.outline = { measurement: { ...geometry, lengthPixels: bedLength }, mmPerPixel, method: scaleMethod === 'ai' && !activeCandidate && virtualScale?.model === '30 mm photo marker' ? 'reference' : scaleMethod }
+      result.outline = { measurement: { ...geometry, lengthPixels: bedLength }, mmPerPixel, method: scaleMethod === 'ai' && !activeCandidate && virtualScale && isPhotoMarker(virtualScale.model) ? 'reference' : scaleMethod }
     }
     if (calibrated && view !== 'top' && guided && profile?.heightSamplesPixels) {
       result.risePixels = profile.risePixels
@@ -609,6 +631,7 @@ function ScanView({
   }, [activeCandidate, automaticProfileScale, bedLength, calibrated, geometry, guided, markedCurve, mmPerPixel, profile, scaleMethod, setResults, source, view, virtualScale])
 
   const needsScale = view === 'top' && Boolean(geometry) && !calibrated
+  const calibrationNeeded = active && needsScale && !virtualBusy && Boolean(rejectedEstimate || virtualError) && !calibrationDismissed
   const metrics: [string, number][] =
     view === 'top'
       ? geometry
@@ -973,10 +996,12 @@ function ScanView({
           {calibrated
             ? automaticProfileScale > 0
               ? `Estimated from the top-view ${view === 'front' ? 'width' : 'length'} · check before printing`
-              : scaleMethod === 'ai' && !activeCandidate && virtualScale?.model === '30 mm photo marker'
+              : scaleMethod === 'ai' && !activeCandidate && virtualScale && isPhotoMarker(virtualScale.model)
                 ? virtualScale.data.placement?.aligned
-                  ? '30 mm marker calibrated · nail aligned with the print guide'
-                  : '30 mm marker calibrated · if using the placement sheet, align the fingertip with the ticks'
+                  ? `${virtualScale.model.replace(' photo', '')} calibrated · nail aligned with the print guide`
+                  : virtualScale.data.placement
+                    ? `${virtualScale.model.replace(' photo', '')} calibrated · if using the placement sheet, align the fingertip with the ticks`
+                    : `${virtualScale.model.replace(' photo', '')} calibrated`
                 : scaleMethod === 'ai' ? `${activeCandidate ? candidateNames[activeCandidate.model] : virtualScale?.model ?? 'AI'} estimate · check scale before printing` : 'Calibrated from your reference'
             : view !== 'top'
               ? markedCurve ? 'Enter the measured chord to see the curve dimensions.'
@@ -1127,13 +1152,68 @@ function ScanView({
           </label>
         )}
 
-        {needsScale && (import.meta.env.VITE_CURED_SCALE_ORIGIN || import.meta.env.DEV) && (
+        {needsScale && markerSupported && (
           <p className="my-2 text-xs text-navy-500">
-            <a className="font-semibold underline" href={import.meta.env.BASE_URL + 'calibration-marker.svg'}
-              target="_blank" rel="noreferrer">Print the 30 mm scale marker</a>
-            {' and retake with the marker beside the nail at the same height.'}
+            {'Print a marker and retake: '}
+            {markerDownloads.map(({ label, files }, index) => (
+              <span key={label}>
+                {index > 0 && ' · '}
+                {label} (
+                {files.map(([file, format], i) => (
+                  <span key={file}>
+                    {i > 0 && ', '}
+                    <a className="font-semibold underline" href={import.meta.env.BASE_URL + file}
+                      target="_blank" rel="noreferrer">{format.split(' ')[0]}</a>
+                  </span>
+                ))}
+                )
+              </span>
+            ))}
           </p>
         )}
+
+        <ConfirmDialog
+          open={calibrationNeeded}
+          tone="default"
+          title="Calibration needed"
+          hideCancel
+          closeOnBackdrop={false}
+          secondaryLabel="Enter scale manually"
+          confirmLabel="Retake photo"
+          onCancel={() => setCalibrationDismissed(true)}
+          onSecondary={() => {
+            setCalibrationDismissed(true)
+            if (scaleOptions.current) {
+              scaleOptions.current.open = true
+              scaleOptions.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+            }
+          }}
+          onConfirm={() => {
+            setCalibrationDismissed(true)
+            onRetake?.()
+          }}
+        >
+          {markerSupported ? (
+            <div className="mt-3 text-left text-sm text-navy-600">
+              <p>Print a marker at 100%, place it beside your nail and retake.</p>
+              <ul className="mt-3 space-y-2">
+                {markerDownloads.map(({ label, files }) => (
+                  <li key={label} className="flex items-center justify-between gap-2 rounded-xl border border-chrome bg-white/80 px-3 py-2">
+                    <span className="font-semibold">{label}</span>
+                    <span className="flex gap-1.5">
+                      {files.map(([file, format]) => (
+                        <a key={file} className="rounded-full border border-chrome bg-white px-3 py-1 text-xs font-semibold"
+                          href={import.meta.env.BASE_URL + file} download>{format}</a>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-3 text-sm text-navy-600">Retake the photo or enter the nail width.</p>
+          )}
+        </ConfirmDialog>
 
         {needsScale && !virtualBusy && (rejectedEstimate || virtualError) && (
           <button className={button + ' mt-2'} onClick={() => {

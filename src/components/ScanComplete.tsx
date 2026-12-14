@@ -1,0 +1,46 @@
+import { FINGERS } from '../data/fingers'
+import { HAND_ART } from '../data/handArt'
+
+interface Props {
+  onRedoLast: () => void
+  onDone: () => void
+}
+
+/** Shown after the tenth scan, so a bad last photo can still be redone before designing. */
+export function ScanComplete({ onRedoLast, onDone }: Props) {
+  const last = FINGERS[FINGERS.length - 1]
+  return (
+    <main className="flex min-h-full flex-col items-center justify-center px-6 py-8 text-center">
+      <div className="y2k-glass w-full max-w-md overflow-hidden rounded-[2rem] px-6 pt-8 pb-6">
+        <h2 className="font-display text-3xl font-bold tracking-wide">
+          <span className="y2k-chrome-text" data-text="All 10 nails scanned">
+            All 10 nails scanned
+          </span>
+        </h2>
+        <div className="mx-auto mt-4 flex max-w-xs gap-1" aria-hidden>
+          {FINGERS.map((f) => (
+            <span key={f.id} className="h-2.5 flex-1 rounded-[3px] bg-baby-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]" />
+          ))}
+        </div>
+        <img src={HAND_ART.url} alt="" className="mx-auto mt-5 w-full max-w-xs opacity-90" />
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={onRedoLast}
+            className="rounded-full border border-chrome bg-white/60 px-5 py-3 font-display text-sm font-medium text-navy-500 transition hover:bg-white"
+          >
+            Redo {last.label.toLowerCase()}
+          </button>
+          <button
+            type="button"
+            autoFocus
+            onClick={onDone}
+            className="y2k-gloss rounded-full px-7 py-3 font-display text-base font-semibold"
+          >
+            <span className="y2k-chrome-label">Start designing</span>
+          </button>
+        </div>
+      </div>
+    </main>
+  )
+}

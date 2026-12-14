@@ -4,6 +4,7 @@ import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
 import { charmLimits } from '../three/viewRegistry'
 import type { FingerId } from '../types'
 import { CharmIcon } from './CharmIcon'
+import { ResinMenu } from './ResinPicker'
 
 const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
@@ -18,6 +19,8 @@ export function CharmControls({ finger }: { finger: FingerId }) {
     if (!charm) return
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return
+      // An open menu (e.g. the colour picker) owns the keyboard too.
+      if (e.target instanceof Element && e.target.closest('[role="menu"]')) return
       // A modal dialog owns the keyboard while it's open.
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Delete' || e.key === 'Backspace') removeCharm(finger, charm.id)
@@ -78,6 +81,14 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           className="w-32 accent-baby-500"
         />
       </label>
+      <div className="flex items-center justify-between gap-2">
+        Colour
+        <ResinMenu
+          label="Charm colour"
+          value={charm.color}
+          onChange={(color) => updateCharm(finger, charm.id, { color })}
+        />
+      </div>
       <button
         type="button"
         onClick={() => removeCharm(finger, charm.id)}

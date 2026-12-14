@@ -1,7 +1,7 @@
 import { Environment, Lightformer } from '@react-three/drei'
-import * as THREE from 'three'
 import { charmDef } from '../three/charms'
-import type { CharmType } from '../types'
+import { resinMaterial } from '../three/resinMaterial'
+import type { CharmType, ResinColor } from '../types'
 
 /** Lights and studio reflections shared by the nail view and the dragged charm. */
 export function StudioLighting() {
@@ -20,19 +20,20 @@ export function StudioLighting() {
   )
 }
 
-/** The display material of a charm; `selected` adds the blue highlight. */
-export function CharmMaterial({ type, selected = false }: { type: CharmType; selected?: boolean }) {
-  const def = charmDef(type)
-  return (
-    <meshPhysicalMaterial
-      color={def.color}
-      metalness={def.metalness}
-      roughness={def.roughness}
-      flatShading={def.flatShading}
-      clearcoat={0.6}
-      emissive={selected ? '#5fb8ec' : '#000000'}
-      emissiveIntensity={selected ? 0.35 : 0}
-      side={THREE.DoubleSide}
-    />
-  )
+/**
+ * The display material of a charm, in the resin it prints in; `selected` adds
+ * the blue highlight. Materials are cached and shared, so they're never
+ * disposed when a charm unmounts.
+ */
+export function CharmMaterial({
+  type,
+  color,
+  selected = false,
+}: {
+  type: CharmType
+  color: ResinColor
+  selected?: boolean
+}) {
+  const material = resinMaterial(color, { kind: 'charm', flatShading: charmDef(type).flatShading, selected })
+  return <primitive object={material} attach="material" dispose={null} />
 }

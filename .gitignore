@@ -3,6 +3,7 @@ dist
 *.3dmbak
 *.local
 charm-stls
+*.tsbuildinfo
 
 # Local measurement environment
 backend/.venv/
