@@ -1,4 +1,4 @@
-import type { FingerId, FingerName, Hand } from '../types'
+import type { FingerId, FingerName, Hand, NailSet } from '../types'
 
 export interface FingerInfo {
   id: FingerId
@@ -35,3 +35,11 @@ export const DEFAULT_SIZE: Record<FingerName, number> = {
 /** The same finger on the other hand: L-index <-> R-index. */
 export const otherHandFinger = (id: FingerId): FingerId =>
   `${id.startsWith('L') ? 'R' : 'L'}${id.slice(1)}` as FingerId
+
+/** The nails a set is made of: just its one finger in a one-nail set, otherwise all ten. */
+export const setFingers = (set: Pick<NailSet, 'only'> | undefined): FingerInfo[] =>
+  set?.only ? [fingerInfo(set.only)] : FINGERS
+
+/** Fingers a set leaves out, which stay locked while designing. */
+export const lockedFingers = (set: Pick<NailSet, 'only'> | undefined): FingerId[] =>
+  set?.only ? FINGERS.filter((f) => f.id !== set.only).map((f) => f.id) : []

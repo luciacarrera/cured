@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { setFingers } from '../data/fingers'
 import { HAND_ART } from '../data/handArt'
 import { nextSetName, sortedSets, useDesign } from '../store/designStore'
 import { isMultiColor } from '../data/resinColors'
@@ -30,8 +31,9 @@ function deleteMessage(set: NailSet | null) {
 }
 
 const stats = (set: NailSet) => {
-  const lists = Object.values(set.designs)
+  const lists = setFingers(set).map((f) => set.designs[f.id] ?? [])
   return {
+    total: lists.length,
     done: lists.filter((d) => d.length > 0).length,
     charms: lists.reduce((n, d) => n + d.length, 0),
   }
@@ -154,9 +156,9 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
           mode="create"
           initialName={nextSetName(setsById)}
           sizeSources={sets}
-          onSubmit={(name, sizesFrom, color, scan) => {
+          onSubmit={(name, sizesFrom, color, scan, only) => {
             setCreating(false)
-            createSet(name, sizesFrom, color, scan)
+            createSet(name, sizesFrom, color, scan, only)
           }}
           onCancel={() => setCreating(false)}
         />
@@ -232,7 +234,7 @@ function NewSetTile({ onClick }: { onClick: () => void }) {
         <span className="y2k-chrome-label -mt-0.5">+</span>
       </span>
       <span className="font-display text-lg font-semibold text-navy-700">New set</span>
-      <span className="font-pixel text-lg leading-none">Ten fresh nails</span>
+      <span className="font-pixel text-lg leading-none">All ten or just one</span>
     </button>
   )
 }
@@ -250,7 +252,7 @@ interface CardProps {
 }
 
 function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloading, onDelete }: CardProps) {
-  const { done, charms } = stats(set)
+  const { done, total, charms } = stats(set)
   const canDownload = !(charms === 0 || downloading || !nail)
   const hint = charms === 0 ? 'Add a charm first' : undefined
   const downloads: MenuItem[] = isMultiColor(set)
@@ -292,7 +294,7 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
             {set.name}
           </button>
         </h2>
-        <Progress done={done} />
+        <Progress done={done} total={total} />
         <p className="text-xs text-navy-500">
           {charms === 0 ? 'No charms yet' : `${charms} charm${charms === 1 ? '' : 's'}`} · {edited(set.updatedAt)}
         </p>
@@ -311,12 +313,12 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
   )
 }
 
-/** Ten pixel pips, one per nail, so progress reads at a glance. */
-function Progress({ done }: { done: number }) {
+/** One pixel pip per nail, so progress reads at a glance. */
+function Progress({ done, total }: { done: number; total: number }) {
   return (
-    <div className="flex items-center gap-2" aria-label={`${done} of 10 nails done`} role="img">
+    <div className="flex items-center gap-2" aria-label={`${done} of ${total} ${total === 1 ? 'nail' : 'nails'} done`} role="img">
       <div className="flex gap-[3px]" aria-hidden>
-        {Array.from({ length: 10 }, (_, i) => (
+        {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
             className={`h-2.5 w-2 rounded-[2px] ${i < done ? 'bg-baby-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]' : 'bg-navy-400/15'}`}
@@ -324,7 +326,7 @@ function Progress({ done }: { done: number }) {
         ))}
       </div>
       <span className="font-pixel text-lg leading-none text-navy-500 tabular-nums" aria-hidden>
-        {done}/10
+        {done}/{total}
       </span>
     </div>
   )
