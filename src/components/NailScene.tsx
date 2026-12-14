@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei"
 import * as THREE from 'three'
-import { useDesign } from '../store/designStore'
+import { batchUntilRelease, useDesign } from '../store/designStore'
 import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { buildCuticle, type CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
@@ -163,6 +163,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const charm = designs[finger].find((c) => c.id === selectedCharmId)
       if (!charm) return // nothing selected: the pinch zooms the camera as usual
       setOrbit(false)
+      // The whole pinch/twist is one undo step, however long the fingers stay down.
+      useDesign.getState().beginBatch('pinch')
       // Screen angles grow clockwise (y points down) while spin turns counter-clockwise
       // when seen from the charm's front; flip when the camera is looking at its back.
       const view = get().camera.getWorldDirection(new THREE.Vector3())
@@ -198,6 +200,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       if (touches.size === 0 && gesture.current) {
         gesture.current = null
         setOrbit(true)
+        useDesign.getState().endBatch('pinch')
       }
     }
 
@@ -213,6 +216,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       if (gesture.current) {
         gesture.current = null
         setOrbit(true)
+        useDesign.getState().endBatch('pinch')
       }
     }
   }, [gl, get, finger, updateCharm])
@@ -260,6 +264,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     pressedCharm.current = true
     selectCharm(charm.id)
     setOrbit(false)
+    // Picking up, moving and dropping the charm is one undo step.
+    batchUntilRelease('drag')
     const pointerId = e.pointerId
     let raised = false
     const move = (ev: PointerEvent) => {
@@ -301,7 +307,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const fix = cuticle.constrain(c, c, castDown)
       if (fix === 'ok' || fix === 'blocked') continue
       pushed.current.set(c.id, `${fix.position.join()}|${c.scale}|${c.spin}`)
-      updateCharm(finger, c.id, fix)
+      // A correction, not an edit: it shouldn't take an undo step of its own.
+      updateCharm(finger, c.id, fix, false)
     }
   }, [charms, cuticle, finger])
 

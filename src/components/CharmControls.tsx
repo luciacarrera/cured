@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useDesign } from '../store/designStore'
+import { batchUntilRelease, useDesign } from '../store/designStore'
 import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, charmDef } from '../three/charms'
 import { charmLimits } from '../three/viewRegistry'
 import type { FingerId } from '../types'
@@ -41,7 +41,9 @@ export function CharmControls({ finger }: { finger: FingerId }) {
         <CharmIcon type={charm.type} className="h-6 w-6" />
         {charmDef(charm.type).label}
       </span>
-      {HAS_TOUCH && <p className="text-xs text-navy-500">Pinch to resize, twist to rotate.</p>}
+      {HAS_TOUCH && (
+        <p className="text-xs text-navy-500">Pinch to resize, twist to rotate. Tap with two fingers to undo.</p>
+      )}
       <label className="flex items-center justify-between gap-2">
         Size
         <input
@@ -50,6 +52,7 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={CHARM_SCALE_MAX}
           step={0.05}
           value={charm.scale}
+          onPointerDown={() => batchUntilRelease('slider')}
           onChange={(e) => {
             const wanted = Number(e.target.value)
             // Growing stops where it would push another charm (or itself) up.
@@ -66,6 +69,7 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={360}
           step={1}
           value={charm.spin}
+          onPointerDown={() => batchUntilRelease('slider')}
           onChange={(e) => {
             const wanted = Number(e.target.value)
             // Turning stops where it would push another charm (or itself) up.

@@ -6,6 +6,7 @@ import type { NailBase } from '../three/loadNail'
 import type { SaveResult } from '../platform'
 import type { FingerId, Hand } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
+import { HistoryButtons } from './HistoryButtons'
 import { FlipToggle } from './FlipToggle'
 import { HandsIllustration } from './HandsIllustration'
 
@@ -25,6 +26,8 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
   const openFinger = useDesign((s) => s.openFinger)
   const clearAll = useDesign((s) => s.clearAll)
   const copyDesign = useDesign((s) => s.copyDesign)
+  const beginBatch = useDesign((s) => s.beginBatch)
+  const endBatch = useDesign((s) => s.endBatch)
   const backToSets = useDesign((s) => s.backToSets)
   const setName = useDesign((s) => (s.activeSetId ? s.sets[s.activeSetId]?.name : undefined) ?? 'Untitled set')
   const [busy, setBusy] = useState(false)
@@ -130,9 +133,12 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
 
   const finishHandCopy = () => {
     if (handFrom) {
+      // One undo step for the whole hand.
+      beginBatch('hand-copy')
       for (const f of handFingers(handFrom)) {
         copyDesign(f.id, [otherHandFinger(f.id)], { flip: flipHand, mode: 'replace' })
       }
+      endBatch('hand-copy')
     }
     setHandFrom(null)
     setCopy(null)
@@ -187,6 +193,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-end gap-1">
+              <HistoryButtons />
               {totalCharms > 0 && (
                 <>
                   <button type="button" onClick={() => setConfirmReset(true)} className={quietButton}>

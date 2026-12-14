@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fingerInfo } from '../data/fingers'
-import { useDesign } from '../store/designStore'
+import { batchUntilRelease, useDesign } from '../store/designStore'
 import { TIP_SHAPES, type TipShape } from '../scanning/nailShell'
 import { scannedNail, type NailBase } from '../three/loadNail'
 import type { SurfaceHit } from '../three/placement'
@@ -11,6 +11,7 @@ import { CharmControls } from './CharmControls'
 import { CharmGhost } from './CharmGhost'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
+import { HistoryButtons } from './HistoryButtons'
 import { HandsMiniIcon } from './HandsMiniIcon'
 import { NailScene } from './NailScene'
 import { ViewIcon } from './ViewIcon'
@@ -245,6 +246,7 @@ export function NailEditor({ finger, nail }: Props) {
           </h1>
         </div>
         <div className="ml-auto flex items-center gap-1 text-sm">
+          <HistoryButtons />
           {count > 0 && (
             <button
               type="button"
@@ -283,6 +285,7 @@ export function NailEditor({ finger, nail }: Props) {
             <label className="grid grow gap-1">
               Added length <span className="tabular-nums">+{(scan.tip?.extension ?? 0).toFixed(1)} mm</span>
               <input type="range" aria-label="Added length in millimeters" min={0} max={12} step={0.5} value={scan.tip?.extension ?? 0}
+                onPointerDown={() => batchUntilRelease('tip')}
                 onChange={(event) => setTip(finger, {
                   shape: scan.tip?.shape ?? 'soft-square',
                   extension: Number(event.target.value),
