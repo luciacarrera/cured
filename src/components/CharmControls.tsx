@@ -36,8 +36,9 @@ export function CharmControls({ finger, charm }: { finger: FingerId; charm: Plac
     const scale = clampCharmScale(Math.round(wanted * 100) / 100)
     updateCharm(finger, charm.id, { scale: charmLimits.scale ? charmLimits.scale(charm.id, scale) : scale })
   }
-  const setSpin = (spin: number) => {
-    updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, spin, false) : spin })
+  /** `shortest` turns the short way round (a 5° step across 0°/360°), not back through the circle. */
+  const setSpin = (spin: number, shortest = false) => {
+    updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, spin, shortest) : spin })
   }
 
   return (
@@ -60,9 +61,9 @@ export function CharmControls({ finger, charm }: { finger: FingerId; charm: Plac
         min={0}
         max={360}
         step={1}
-        onChange={setSpin}
+        onChange={(spin) => setSpin(spin)}
         // The buttons turn past 0° / 360° and carry on round; the slider stops at its ends.
-        onStep={(dir) => setSpin(wrapSpin(Math.round(charm.spin) + dir * SPIN_STEP))}
+        onStep={(dir) => setSpin(wrapSpin(Math.round(charm.spin) + dir * SPIN_STEP), true)}
       />
       <div className="flex items-center justify-between gap-2">
         Colour

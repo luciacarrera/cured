@@ -246,15 +246,25 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     return best
   }
 
+  /**
+   * The press that landed on a locked charm (one that isn't being edited). It is let through
+   * to whatever is behind, so the edited charm can still be grabbed under it; if only the nail
+   * is behind, the nail must treat it as a tap on that charm (do nothing), not as a bare-nail tap.
+   */
+  const lockedPress = useRef<PointerEvent | null>(null)
+
   const startDrag = (e: ThreeEvent<PointerEvent>, charm: PlacedCharm) => {
+    // While one charm is being edited, the others can't be picked up (or selected) until
+    // the user exits edit mode by tapping the nail, the background, or the ×.
+    const editing = useDesign.getState().selectedCharmId
+    if (editing && editing !== charm.id) {
+      lockedPress.current = e.nativeEvent
+      return
+    }
     e.stopPropagation()
     // The second finger of a pinch/twist mustn't pick up (or select) another charm.
     if (gesture.current) return
     pressedCharm.current = true
-    // While one charm is being edited, the others can't be picked up (or selected) until
-    // the user exits edit mode by tapping the nail, the background, or Done.
-    const editing = useDesign.getState().selectedCharmId
-    if (editing && editing !== charm.id) return
     selectCharm(charm.id)
     setOrbit(false)
     const pointerId = e.pointerId
@@ -327,13 +337,16 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         material={resinMaterial(nailColor)}
         scale={scale}
         onPointerDown={(e) => {
-          pressedCharm.current = false
-          if (e.pointerType !== 'touch' || gesture.current) return
+          // A press on a locked charm, with only the nail behind it: do nothing.
+          pressedCharm.current = lockedPress.current === e.nativeEvent
+          if (pressedCharm.current || e.pointerType !== 'touch' || gesture.current) return
           // Fingers are imprecise: a touch just beside a charm picks that charm up. While one
           // is being edited, only that one; a touch beside a locked charm does nothing.
           const editing = useDesign.getState().selectedCharmId
           const near = charmNear(e.clientX, e.clientY, editing ?? undefined) ?? (editing ? charmNear(e.clientX, e.clientY) : null)
-          if (near) startDrag(e, near)
+          if (!near) return
+          if (editing && near.id !== editing) pressedCharm.current = true
+          else startDrag(e, near)
         }}
         onClick={(e) => {
           e.stopPropagation()
