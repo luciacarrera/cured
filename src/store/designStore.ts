@@ -1,8 +1,9 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
-import type { CharmType, FingerId, NailSet, PlacedCharm, Vec3, View } from '../types'
+import type { CharmType, FingerId, NailSet, PlacedCharm, ResinColor, Vec3, View } from '../types'
 import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import { DEFAULT_RESIN, toResin } from '../data/resinColors'
 import type { NailTip } from '../scanning/nailShell'
 import { reprojectScannedCharms } from '../three/loadNail'
 import { mirrorCharm } from '../three/placement'
@@ -32,9 +33,11 @@ interface DesignState {
   sizes: Sizes
   /** Fingers the user has marked as finished with "Save nail". */
   saved: Saved
+  /** Resin for the nail bodies and new charms. */
+  color: ResinColor
 
   /** With `scan`, the new set opens straight into the scanner. */
-  createSet: (name: string, sizesFrom?: string | null, scan?: boolean) => void
+  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor, scan?: boolean) => void
   openSet: (id: string) => void
   backToSets: () => void
   renameSet: (id: string, name: string) => void
@@ -56,6 +59,8 @@ interface DesignState {
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
   updateCharm: (finger: FingerId, id: string, patch: Partial<PlacedCharm>) => void
+  /** Move a charm to the top of its nail's stack (last in the list), e.g. when it's picked up. */
+  raiseCharm: (finger: FingerId, id: string) => void
   removeCharm: (finger: FingerId, id: string) => void
   selectCharm: (id: string | null) => void
   /**
@@ -88,13 +93,18 @@ const rotateSetCharms = (set: NailSet): NailSet => ({
 
 const newId = () => Math.random().toString(36).slice(2, 10)
 
-export const newSet = (name: string, sizes: Sizes = defaultSizes()): NailSet => {
+export const newSet = (
+  name: string,
+  sizes: Sizes = defaultSizes(),
+  color: ResinColor = DEFAULT_RESIN,
+): NailSet => {
   const now = Date.now()
   return {
     id: newId(),
     name,
     createdAt: now,
     updatedAt: now,
+    color,
     designs: emptyDesigns(),
     sizes: { ...sizes },
     saved: emptySaved(),
@@ -147,6 +157,7 @@ const load = (set: NailSet) => ({
   designs: set.designs,
   sizes: set.sizes,
   saved: set.saved,
+  color: set.color,
   view: 'hands' as View,
   activeFinger: null,
   selectedCharmId: null,
@@ -163,12 +174,13 @@ export const useDesign = create<DesignState>()(
       designs: emptyDesigns(),
       sizes: defaultSizes(),
       saved: emptySaved(),
+      color: DEFAULT_RESIN,
 
-      createSet: (name, sizesFrom, scan = false) =>
+      createSet: (name, sizesFrom, color, scan = false) =>
         set((s) => {
           const from = sizesFrom ? s.sets[sizesFrom] : undefined
           const created: NailSet = {
-            ...newSet(name.trim() || nextSetName(s.sets), from?.sizes),
+            ...newSet(name.trim() || nextSetName(s.sets), from?.sizes, color),
             // Reusing a scanned set carries its scanned nail shapes, not just the size numbers.
             scans: from?.scans && structuredClone(from.scans),
             scanFirst: scan || undefined,
@@ -274,16 +286,15 @@ export const useDesign = create<DesignState>()(
         set((s) =>
           edit(s, { saved: { ...s.saved, [finger]: true } }, { view: 'hands', selectedCharmId: null }),
         ),
-      addCharm: (finger, type, position, normal) => {
-        const charm: PlacedCharm = { id: newId(), type, position, normal, spin: 0, scale: 1 }
-        set((s) =>
-          edit(
+      addCharm: (finger, type, position, normal) =>
+        set((s) => {
+          const charm: PlacedCharm = { id: newId(), type, position, normal, spin: 0, scale: 1, color: s.color }
+          return edit(
             s,
             { designs: { ...s.designs, [finger]: [...s.designs[finger], charm] } },
             { selectedCharmId: charm.id },
-          ),
-        )
-      },
+          )
+        }),
       updateCharm: (finger, id, patch) =>
         set((s) =>
           edit(s, {
@@ -293,6 +304,14 @@ export const useDesign = create<DesignState>()(
             },
           }),
         ),
+      raiseCharm: (finger, id) =>
+        set((s) => {
+          const list = s.designs[finger]
+          const i = list.findIndex((c) => c.id === id)
+          if (i === -1 || i === list.length - 1) return {}
+          const raised = [...list.slice(0, i), ...list.slice(i + 1), list[i]]
+          return edit(s, { designs: { ...s.designs, [finger]: raised } })
+        }),
       removeCharm: (finger, id) =>
         set((s) =>
           edit(
@@ -330,7 +349,7 @@ export const useDesign = create<DesignState>()(
     {
       name: 'cured-design',
       storage: createJSONStorage(() => appStorage),
-      version: 3,
+      version: 4,
       // A "Scan my nails" set is kept once its first nail is scanned.
       partialize: (s) => ({
         sets: Object.fromEntries(Object.entries(s.sets).filter(([, set]) => !unstarted(set))),
@@ -348,9 +367,30 @@ export const useDesign = create<DesignState>()(
           first.saved = { ...emptySaved(), ...(p.saved as Saved | undefined) }
           sets = { [first.id]: first }
         }
+        // v4 added resin colours. Everything made before then prints in white.
+        // This runs first and skips anything malformed rather than throw: a throw
+        // here fails hydration, and the next edit would overwrite every saved set
+        // with an empty library.
+        const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+        let cleaned: Record<string, NailSet> = Object.fromEntries(
+          Object.entries(isObject(sets) ? sets : {})
+            .filter((entry): entry is [string, NailSet] => isObject(entry[1]))
+            .map(([id, set]) => {
+              const stored = isObject(set.designs) ? set.designs : {}
+              const designs = Object.fromEntries(
+                Object.entries({ ...emptyDesigns(), ...stored }).map(([f, charms]) => [
+                  f,
+                  Array.isArray(charms)
+                    ? charms.filter(isObject).map((c) => ({ ...c, color: toResin(c.color) }))
+                    : [],
+                ]),
+              ) as Designs
+              return [id, { ...set, color: toResin(set.color), designs }]
+            }),
+        )
         // v3 turned the base nail 180° about Y. Turn saved charms with it.
-        if (version < 3) sets = mapValues(sets, rotateSetCharms)
-        return { sets }
+        if (version < 3) cleaned = mapValues(cleaned, rotateSetCharms)
+        return { sets: cleaned }
       },
     },
   ),

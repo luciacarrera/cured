@@ -4,6 +4,7 @@ import type { PlacedCharm } from '../types'
 import { charmShapePoints } from './charms'
 import type { NailBase } from './loadNail'
 import { charmMatrix, type SurfaceHit } from './placement'
+import { DEFAULT_RESIN } from '../data/resinColors'
 
 /** What the wall needs to know about a charm besides where it is. */
 export type CharmShape = Pick<PlacedCharm, 'type' | 'spin' | 'scale'>
@@ -394,7 +395,7 @@ function makeCuticle(nail: NailBase, scale: THREE.Vector3): Cuticle | null {
 
   const constrain: Cuticle['constrain'] = (shape, hit, surfaceAt) => {
     const shapePts = charmShapePoints(shape.type)
-    const charm: PlacedCharm = { id: '', ...shape, position: [...hit.position], normal: hit.normal }
+    const charm: PlacedCharm = { id: '', ...shape, position: [...hit.position], normal: hit.normal, color: DEFAULT_RESIN }
     // Charm points in world space at the charm's current position.
     const corners = () => {
       const m = charmMatrix(charm, scale)

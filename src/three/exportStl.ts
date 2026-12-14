@@ -1,32 +1,37 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
+import { zipSync } from 'fflate'
 import { FINGERS, NAIL_SIZES } from '../data/fingers'
-import type { FingerId, NailSet, PlacedCharm } from '../types'
+import { setColors, toResin } from '../data/resinColors'
+import type { NailSet, ResinColor } from '../types'
 import { charmGeometry, merge } from './charms'
 import { loadNail, nailScale, scannedNail } from './loadNail'
-import { charmMatrix } from './placement'
+import { resolveCharmMatrices } from './stacking'
 import { saveFile, type SaveResult } from '../platform'
 
 const GAP = 6 // mm between nails on the plate
 
-/** Build one geometry containing all 10 nails (with charms) laid out in a 5×2 grid, Y-up. */
-export async function buildPlate(
-  designs: Record<FingerId, PlacedCharm[]>,
-  sizes: Record<FingerId, number>,
-  scans: NailSet["scans"] = {},
-): Promise<THREE.BufferGeometry> {
+type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes' | 'scans'>
+
+/**
+ * Lay all 10 nails (with charms) out in a 5×2 grid, Y-up, and group the pieces
+ * by resin. Every piece keeps its plate position, so the groups line up when
+ * exported as separate files.
+ */
+export async function buildPlateParts(set: PrintableSet): Promise<Map<ResinColor, THREE.BufferGeometry[]>> {
   const base = await loadNail()
+  const scans = set.scans ?? {}
   const measured = Object.values(scans)
   const cellW = Math.max(...NAIL_SIZES.map((s) => s.width), ...measured.map((s) => s.width)) + GAP
   const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length + (s.tip?.extension ?? 0))) + GAP
 
-  const parts: THREE.BufferGeometry[] = []
+  const parts = new Map<ResinColor, THREE.BufferGeometry[]>(setColors(set).map((c) => [c, []]))
   FINGERS.forEach((finger, i) => {
     const col = i % 5
     const row = Math.floor(i / 5)
     const scan = scans[finger.id]
     const nail = scan ? scannedNail(scan) : base
-    const scale = nailScale(nail, sizes[finger.id])
+    const scale = nailScale(nail, set.sizes[finger.id])
     const offset = new THREE.Matrix4().makeTranslation(
       (col - 2) * cellW,
       0,
@@ -36,35 +41,54 @@ export async function buildPlate(
     const nailGeom = nail.geometry.clone()
     nailGeom.applyMatrix4(new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z))
     nailGeom.applyMatrix4(offset)
-    parts.push(nailGeom)
+    parts.get(toResin(set.color))!.push(nailGeom)
 
-    for (const charm of designs[finger.id] ?? []) {
+    // Same stacking as on screen: charms in each other's way rest on top, never overlap.
+    const charms = set.designs[finger.id] ?? []
+    const matrices = resolveCharmMatrices(charms, scale)
+    for (const [i, charm] of charms.entries()) {
       const g = charmGeometry(charm.type).clone()
-      g.applyMatrix4(charmMatrix(charm, scale))
+      g.applyMatrix4(matrices[i])
       g.applyMatrix4(offset)
-      parts.push(g)
+      parts.get(toResin(charm.color))!.push(g)
     }
   })
-  return merge(parts)
+  return parts
 }
 
-/** "Chrome hearts" -> "chrome-hearts.stl". */
-export function stlFileName(setName: string) {
-  const slug = setName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-  return `${slug || 'cured-nails'}.stl`
-}
-
-/** Export the plate as a binary STL (Z-up, mm) and hand it to the user (download / share sheet). */
-export async function exportStl(
-  designs: Record<FingerId, PlacedCharm[]>,
-  sizes: Record<FingerId, number>,
-  filename = 'cured-nails.stl',
-  scans?: NailSet['scans'],
-): Promise<SaveResult> {
-  const geometry = await buildPlate(designs, sizes, scans)
+/** Binary STL (Z-up, mm) of a Y-up geometry. */
+function toStlBytes(geometry: THREE.BufferGeometry): Uint8Array {
   geometry.rotateX(Math.PI / 2) // three.js Y-up -> slicer Z-up
-  const mesh = new THREE.Mesh(geometry)
-  const data = new STLExporter().parse(mesh, { binary: true }) as DataView
-  const blob = new Blob([data.buffer as ArrayBuffer], { type: 'model/stl' })
-  return saveFile(blob, filename)
+  const data = new STLExporter().parse(new THREE.Mesh(geometry), { binary: true }) as DataView
+  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+}
+
+/** "Chrome hearts" -> "chrome-hearts". */
+function slug(setName: string) {
+  return setName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'cured-nails'
+}
+
+export type ExportMode =
+  /** Everything merged into one STL. */
+  | 'single'
+  /** A zip with one STL per resin colour, all sharing the same plate coordinates. */
+  | 'by-color'
+
+/** Export a set and hand it to the user (download / share sheet). */
+export async function exportStl(set: PrintableSet, mode: ExportMode = 'single'): Promise<SaveResult> {
+  const parts = await buildPlateParts(set)
+  const name = slug(set.name)
+
+  if (mode === 'single') {
+    const bytes = toStlBytes(merge([...parts.values()].flat()))
+    return saveFile(new Blob([bytes as BlobPart], { type: 'model/stl' }), `${name}.stl`)
+  }
+
+  const files: Record<string, Uint8Array> = {}
+  for (const [color, geoms] of parts) {
+    if (geoms.length) files[`${name}-${color}.stl`] = toStlBytes(merge(geoms))
+  }
+  // STL is already dense binary, so storing beats spending time compressing.
+  const zip = zipSync(files, { level: 0 })
+  return saveFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${name}.zip`)
 }

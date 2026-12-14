@@ -6,11 +6,16 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** How far (mm) charms sink into the nail so they fuse when printed. */
 export const EMBED = 0.15
 
-/** World-space transform of a charm on a nail scaled by `nailScale`. */
+/** World-space direction a charm stands in (the nail's surface normal where it sits). */
+export function charmNormal(charm: PlacedCharm, nailScale: THREE.Vector3): THREE.Vector3 {
+  // Normals transform with the inverse scale.
+  return new THREE.Vector3(...charm.normal).divide(nailScale).normalize()
+}
+
+/** World-space transform of a charm on a nail scaled by `nailScale` (ignoring other charms). */
 export function charmMatrix(charm: PlacedCharm, nailScale: THREE.Vector3): THREE.Matrix4 {
   const p = new THREE.Vector3(...charm.position).multiply(nailScale)
-  // Normals transform with the inverse scale.
-  const n = new THREE.Vector3(...charm.normal).divide(nailScale).normalize()
+  const n = charmNormal(charm, nailScale)
   const q = new THREE.Quaternion().setFromUnitVectors(UP, n)
   const spin = new THREE.Quaternion().setFromAxisAngle(UP, THREE.MathUtils.degToRad(charm.spin))
   q.multiply(spin)
@@ -24,16 +29,20 @@ export interface SurfaceHit {
   normal: Vec3
 }
 
-/** Convert a raycast hit on the (scaled) nail mesh into base-nail local coordinates. */
-export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray): SurfaceHit | null {
+/**
+ * Convert a raycast hit into base-nail local coordinates. Works for a hit on any mesh
+ * (the normal goes through that mesh's own transform); placement only casts at the nail,
+ * and charms in the way are handled by stacking.ts.
+ */
+export function hitToLocal(hit: THREE.Intersection, ray: THREE.Ray, nail: THREE.Object3D): SurfaceHit | null {
   if (!hit.face) return null
-  const obj = hit.object
-  const local = obj.worldToLocal(hit.point.clone())
-  const n = hit.face.normal.clone()
-  // Make sure the normal faces the viewer regardless of the STL's winding.
-  const worldN = n.clone().transformDirection(obj.matrixWorld)
-  if (worldN.dot(ray.direction) > 0) n.negate()
-  return { position: local.toArray() as Vec3, normal: n.normalize().toArray() as Vec3 }
+  const position = nail.worldToLocal(hit.point.clone())
+  const worldN = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+  // Make sure the normal faces the viewer regardless of the mesh's winding.
+  if (worldN.dot(ray.direction) > 0) worldN.negate()
+  // Back from world to the nail's local space (the inverse of the nail's normal matrix).
+  const normal = worldN.applyMatrix3(new THREE.Matrix3().getNormalMatrix(nail.matrixWorld).invert()).normalize()
+  return { position: position.toArray() as Vec3, normal: normal.toArray() as Vec3 }
 }
 
 /**
