@@ -10,12 +10,15 @@ import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
 import { CharmBox } from './CharmGizmo'
 import { CharmGhost } from './CharmGhost'
+import { charmDef } from '../three/charms'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HistoryButtons } from './HistoryButtons'
 import { HandsMiniIcon } from './HandsMiniIcon'
 import { NailScene } from './NailScene'
 import { ViewIcon } from './ViewIcon'
+
+const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
 const PANEL_KEY = 'cured-charm-panel-open'
 
@@ -52,6 +55,9 @@ export function NailEditor({ finger, nail }: Props) {
   const backToHands = useDesign((s) => s.backToHands)
   const saveFinger = useDesign((s) => s.saveFinger)
   const selectedId = useDesign((s) => s.selectedCharmId)
+  const selectCharm = useDesign((s) => s.selectCharm)
+  /** The charm being edited, if any: the panel shows its settings instead of the palette. */
+  const editing = useDesign((s) => s.designs[finger].find((c) => c.id === s.selectedCharmId))
   const addCharm = useDesign((s) => s.addCharm)
   const clearFinger = useDesign((s) => s.clearFinger)
   const count = useDesign((s) => s.designs[finger].length)
@@ -91,6 +97,17 @@ export function NailEditor({ finger, nail }: Props) {
     if (selectedId) setPanelOpenState(true)
   }, [selectedId])
 
+  // Entering or leaving edit mode swaps the panel's contents. If keyboard focus was in the
+  // part that went away, put it on the new header button so it isn't lost.
+  const focusInPanel = useRef(false)
+  const isEditing = !!editing
+  useEffect(() => {
+    if (!focusInPanel.current) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    closeButtonRef.current?.focus({ preventScroll: true })
+  }, [isEditing])
+
   const flash = (msg: string) => {
     setHint(msg)
     window.setTimeout(() => setHint(null), 1800)
@@ -123,7 +140,7 @@ export function NailEditor({ finger, nail }: Props) {
 
   const pane = (mode: ViewMode, title: string, overlay?: ReactNode) => (
     <section className="relative min-h-0 flex-1 overflow-hidden rounded-3xl border border-chrome bg-gradient-to-b from-white to-baby-50 shadow-[inset_0_2px_12px_rgb(58_154_217_/_0.15)]">
-      <span className="pointer-events-none absolute left-4 top-3 z-10 font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
+      <span className="pointer-events-none absolute right-4 top-3 z-10 text-right font-pixel text-lg uppercase tracking-[0.2em] text-navy-400">
         {title}
       </span>
       <Canvas
@@ -147,41 +164,72 @@ export function NailEditor({ finger, nail }: Props) {
   const charmsPanel = panelOpen ? (
     <section
       id={PANEL_ID}
+      onFocus={() => (focusInPanel.current = true)}
+      onBlur={(e) => {
+        // A control that's removed from the page doesn't blur, so this stays set across the swap.
+        if (!e.currentTarget.contains(e.relatedTarget)) focusInPanel.current = false
+      }}
       aria-labelledby="charms-heading"
       onKeyDown={(e) => {
         // Escape closes the panel, unless it's being used to deselect a charm.
         if (e.key === 'Escape' && !selectedId) setPanelOpen(false)
       }}
-      className="y2k-glass absolute bottom-3 right-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
+      className="y2k-glass absolute bottom-3 left-3 top-3 z-20 flex w-60 max-w-[calc(100%-1.5rem)] flex-col rounded-2xl"
     >
-      <div className="flex items-center justify-between px-4 pb-2 pt-3">
-        <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
-          Charms
-        </h2>
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={() => setPanelOpen(false)}
-          aria-label="Hide charms"
-          aria-expanded
-          aria-controls={PANEL_ID}
-          title="Hide charms"
-          className="-mr-2 flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
-        >
-          <span aria-hidden>×</span>
-        </button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-        <CharmPalette
-          onTapAdd={tapAdd}
-          onDragMove={dragMove}
-          onDrop={dropAt}
-          onDragCancel={() => setDrag(null)}
-        />
-        <div className="border-t border-chrome pt-3">
-          <CharmControls finger={finger} />
-        </div>
-      </div>
+      {editing ? (
+        <>
+          <div className="flex items-center justify-between px-4 pb-2 pt-3">
+            <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
+              Edit {charmDef(editing.type).label}
+            </h2>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => selectCharm(null)}
+              aria-label="Stop editing charm"
+              title="Stop editing charm"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
+            >
+              <span aria-hidden>×</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+            <CharmControls finger={finger} charm={editing} />
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-4 pb-2 pt-3">
+            <h2 id="charms-heading" className="font-pixel text-lg uppercase tracking-[0.2em] text-navy-600">
+              Charms
+            </h2>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => setPanelOpen(false)}
+              aria-label="Hide charms"
+              aria-expanded
+              aria-controls={PANEL_ID}
+              title="Hide charms"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
+            >
+              <span aria-hidden>×</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+            <p className="text-sm text-navy-500">
+              Drag a charm onto the nail. Tap a placed charm to edit it.
+              {HAS_TOUCH && ' Swipe left with two fingers to undo, right to redo.'}
+            </p>
+            <CharmPalette
+              onTapAdd={tapAdd}
+              onDragMove={dragMove}
+              onDrop={dropAt}
+              onDragCancel={() => setDrag(null)}
+            />
+          </div>
+        </>
+      )}
     </section>
   ) : (
     <button
@@ -191,7 +239,7 @@ export function NailEditor({ finger, nail }: Props) {
       aria-expanded={false}
       aria-controls={PANEL_ID}
       title="Show charms"
-      className="y2k-gloss absolute right-3 top-3 z-20 flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
+      className="y2k-gloss absolute left-3 top-3 z-20 flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
     >
       <span aria-hidden className="text-navy-600">
         ✦
@@ -204,7 +252,7 @@ export function NailEditor({ finger, nail }: Props) {
     <div
       role="radiogroup"
       aria-label="Camera view"
-      className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1"
+      className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-1"
     >
       {VIEWS.map((v) => {
         const active = v.mode === view
@@ -229,7 +277,8 @@ export function NailEditor({ finger, nail }: Props) {
   )
 
   return (
-    <div className="flex h-full flex-col">
+    // Long-pressing anywhere while designing never selects text or opens the iOS copy menu.
+    <div className="no-touch-callout flex h-full flex-col">
       <header className="flex flex-wrap items-center gap-3 px-4 pt-5 sm:px-6 sm:pt-6">
         <div className="flex items-center gap-3">
           <button
