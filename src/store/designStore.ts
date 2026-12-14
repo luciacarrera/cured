@@ -17,6 +17,17 @@ export interface CopyOptions {
   mode: 'replace' | 'add'
 }
 
+/** What one undo step puts back: the active set's editable parts. */
+interface Snapshot {
+  designs: Designs
+  sizes: Sizes
+  saved: Saved
+  scans: NailSet['scans']
+}
+
+/** Undo steps kept per set. */
+const HISTORY_LIMIT = 50
+
 interface DesignState {
   view: View
   /** The set open in the hands view / editor. */
@@ -35,6 +46,22 @@ interface DesignState {
   saved: Saved
   /** Resin for the nail bodies and new charms. */
   color: ResinColor
+
+  /**
+   * Undo history for the active set, oldest first. Shared by the hands screen and the
+   * editor, kept in memory only, and emptied when another set is opened.
+   */
+  past: Snapshot[]
+  future: Snapshot[]
+  undo: () => void
+  redo: () => void
+  /**
+   * Group every edit until the matching `endBatch` into one undo step: a drag, a pinch, a
+   * slider pull. Batches may overlap (a drag that turns into a pinch); the step is taken
+   * when the last one ends, and only if something changed.
+   */
+  beginBatch: (key: string) => void
+  endBatch: (key: string) => void
 
   /** With `scan`, the new set opens straight into the scanner. With `only`, it's a one-nail set. */
   createSet: (name: string, sizesFrom?: string | null, color?: ResinColor, scan?: boolean, only?: FingerId | null) => void
@@ -58,7 +85,8 @@ interface DesignState {
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
   addCharm: (finger: FingerId, type: CharmType, position: Vec3, normal: Vec3) => void
-  updateCharm: (finger: FingerId, id: string, patch: Partial<PlacedCharm>) => void
+  /** `track: false` for automatic corrections that shouldn't become an undo step of their own. */
+  updateCharm: (finger: FingerId, id: string, patch: Partial<PlacedCharm>, track?: boolean) => void
   /** Move a charm to the top of its nail's stack (last in the list), e.g. when it's picked up. */
   raiseCharm: (finger: FingerId, id: string) => void
   removeCharm: (finger: FingerId, id: string) => void
@@ -155,6 +183,63 @@ function edit(
   }
 }
 
+// --- undo history -------------------------------------------------------------
+
+const snapshot = (s: Pick<DesignState, 'designs' | 'sizes' | 'saved' | 'sets' | 'activeSetId'>): Snapshot => ({
+  designs: s.designs,
+  sizes: s.sizes,
+  saved: s.saved,
+  scans: s.activeSetId ? s.sets[s.activeSetId]?.scans : undefined,
+})
+
+const sameSnapshot = (a: Snapshot, b: Snapshot) =>
+  (a.designs === b.designs && a.sizes === b.sizes && a.saved === b.saved && a.scans === b.scans) ||
+  JSON.stringify(a) === JSON.stringify(b)
+
+/** Open batches (see `beginBatch`) and the state from before the first one began. */
+const batches = new Set<string>()
+let checkpoint: Snapshot | null = null
+
+/** Whether a drag, pinch or slider pull is in progress. */
+export const batchOpen = () => batches.size > 0
+
+const dropBatches = () => {
+  batches.clear()
+  checkpoint = null
+}
+
+const noHistory = () => {
+  dropBatches()
+  return { past: [] as Snapshot[], future: [] as Snapshot[] }
+}
+
+const pushPast = (past: Snapshot[], step: Snapshot) => [...past, step].slice(-HISTORY_LIMIT)
+
+/**
+ * Make a one-shot edit undoable: record the state before `next` as a step, unless a batch
+ * is open (it records its own step when it ends) or nothing actually changed.
+ */
+function tracked(s: DesignState, next: Partial<DesignState>): Partial<DesignState> {
+  if (!s.activeSetId || batches.size > 0) return next
+  const before = snapshot(s)
+  if (sameSnapshot(before, snapshot({ ...s, ...next }))) return next
+  return { ...next, past: pushPast(s.past, before), future: [] }
+}
+
+/** Put a snapshot back into the working copy and the active set. */
+function restore(s: DesignState, snap: Snapshot): Partial<DesignState> {
+  const id = s.activeSetId!
+  const { designs, sizes, saved, scans } = snap
+  const stillThere = Object.values(designs).some((list) => list.some((c) => c.id === s.selectedCharmId))
+  return {
+    designs,
+    sizes,
+    saved,
+    selectedCharmId: stillThere ? s.selectedCharmId : null,
+    sets: { ...s.sets, [id]: { ...s.sets[id], designs, sizes, saved, scans, updatedAt: Date.now() } },
+  }
+}
+
 const load = (set: NailSet) => ({
   activeSetId: set.id,
   designs: set.designs,
@@ -168,7 +253,7 @@ const load = (set: NailSet) => ({
 
 export const useDesign = create<DesignState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       view: 'sets',
       activeSetId: null,
       activeFinger: null,
@@ -178,6 +263,44 @@ export const useDesign = create<DesignState>()(
       sizes: defaultSizes(),
       saved: emptySaved(),
       color: DEFAULT_RESIN,
+      past: [],
+      future: [],
+
+      undo: () =>
+        set((s) => {
+          if (!s.activeSetId || !s.sets[s.activeSetId]) return {}
+          // Mid-gesture (a two-finger tap lands as a tiny pinch): throw the gesture away first.
+          const mid = checkpoint
+          const current = mid ?? snapshot(s)
+          dropBatches()
+          const step = s.past.at(-1)
+          if (!step) return mid ? restore(s, mid) : {}
+          return { ...restore(s, step), past: s.past.slice(0, -1), future: [current, ...s.future] }
+        }),
+      redo: () =>
+        set((s) => {
+          if (!s.activeSetId || !s.sets[s.activeSetId]) return {}
+          const mid = checkpoint
+          const current = mid ?? snapshot(s)
+          dropBatches()
+          const [step, ...future] = s.future
+          if (!step) return mid ? restore(s, mid) : {}
+          return { ...restore(s, step), past: pushPast(s.past, current), future }
+        }),
+      beginBatch: (key) => {
+        if (batches.size === 0) checkpoint = snapshot(get())
+        batches.add(key)
+      },
+      endBatch: (key) => {
+        if (!batches.delete(key) || batches.size > 0) return
+        const before = checkpoint
+        checkpoint = null
+        set((s) =>
+          before && s.activeSetId && !sameSnapshot(before, snapshot(s))
+            ? { past: pushPast(s.past, before), future: [] }
+            : {},
+        )
+      },
 
       createSet: (name, sizesFrom, color, scan = false, only) =>
         set((s) => {
@@ -194,12 +317,12 @@ export const useDesign = create<DesignState>()(
             scanFirst: scan || undefined,
             only: one,
           }
-          return { sets: { ...s.sets, [created.id]: created }, ...enter(created) }
+          return { sets: { ...s.sets, [created.id]: created }, ...enter(created), ...noHistory() }
         }),
       openSet: (id) =>
-        set((s) => (s.sets[id] ? enter(s.sets[id]) : {})),
+        set((s) => (s.sets[id] ? { ...enter(s.sets[id]), ...noHistory() } : {})),
       backToSets: () =>
-        set({ view: 'sets', activeSetId: null, activeFinger: null, selectedCharmId: null }),
+        set({ view: 'sets', activeSetId: null, activeFinger: null, selectedCharmId: null, ...noHistory() }),
       renameSet: (id, name) =>
         set((s) =>
           s.sets[id] && name.trim()
@@ -223,7 +346,7 @@ export const useDesign = create<DesignState>()(
         set((s) => {
           const { [id]: _gone, ...rest } = s.sets
           return s.activeSetId === id
-            ? { sets: rest, view: 'sets', activeSetId: null, activeFinger: null }
+            ? { sets: rest, view: 'sets', activeSetId: null, activeFinger: null, ...noHistory() }
             : { sets: rest }
         }),
 
@@ -241,6 +364,7 @@ export const useDesign = create<DesignState>()(
           activeSetId: null,
           activeFinger: null,
           selectedCharmId: null,
+          ...noHistory(),
           ...(unstarted(active) && { sets: rest }),
         }
       }),
@@ -255,7 +379,8 @@ export const useDesign = create<DesignState>()(
         }
         const next = nextToScan(updated)
         // After the last nail, stay in the scanner with no finger: App shows the "all scanned" check.
-        return { activeFinger: next ?? null, sets: { ...s.sets, [updated.id]: updated } }
+        // Scanning is its own flow, not an undo step: start the history afresh once the shape changes.
+        return { activeFinger: next ?? null, sets: { ...s.sets, [updated.id]: updated }, ...noHistory() }
       }),
       finishScanning: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
@@ -267,7 +392,7 @@ export const useDesign = create<DesignState>()(
         if (s.view !== 'scan' || !active?.scanFirst || !last) return {}
         const { [last]: _redone, ...scans } = active.scans ?? {}
         const updated: NailSet = { ...active, scans, updatedAt: Date.now() }
-        return { activeFinger: last, sets: { ...s.sets, [updated.id]: updated } }
+        return { activeFinger: last, sets: { ...s.sets, [updated.id]: updated }, ...noHistory() }
       }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
       setTip: (finger, tip) => set((s) => {
@@ -281,51 +406,58 @@ export const useDesign = create<DesignState>()(
           ...s.designs,
           [finger]: reprojectScannedCharms(s.designs[finger], original, scan),
         }
-        return {
+        return tracked(s, {
           designs,
           sets: {
             ...s.sets,
             [id]: { ...active, designs, scans: { ...active.scans, [finger]: scan }, updatedAt: Date.now() },
           },
-        }
+        })
       }),
-      setSize: (finger, size) => set((s) => edit(s, { sizes: { ...s.sizes, [finger]: size } })),
+      setSize: (finger, size) => set((s) => tracked(s, edit(s, { sizes: { ...s.sizes, [finger]: size } }))),
       saveFinger: (finger) =>
         set((s) =>
-          edit(s, { saved: { ...s.saved, [finger]: true } }, { view: 'hands', selectedCharmId: null }),
+          tracked(s, edit(s, { saved: { ...s.saved, [finger]: true } }, { view: 'hands', selectedCharmId: null })),
         ),
       addCharm: (finger, type, position, normal) =>
         set((s) => {
           const charm: PlacedCharm = { id: newId(), type, position, normal, spin: 0, scale: 1, color: s.color }
-          return edit(
+          return tracked(
             s,
-            { designs: { ...s.designs, [finger]: [...s.designs[finger], charm] } },
-            { selectedCharmId: charm.id },
+            edit(
+              s,
+              { designs: { ...s.designs, [finger]: [...s.designs[finger], charm] } },
+              { selectedCharmId: charm.id },
+            ),
           )
         }),
-      updateCharm: (finger, id, patch) =>
-        set((s) =>
-          edit(s, {
+      updateCharm: (finger, id, patch, track = true) =>
+        set((s) => {
+          const next = edit(s, {
             designs: {
               ...s.designs,
               [finger]: s.designs[finger].map((c) => (c.id === id ? { ...c, ...patch } : c)),
             },
-          }),
-        ),
+          })
+          return track ? tracked(s, next) : next
+        }),
       raiseCharm: (finger, id) =>
         set((s) => {
           const list = s.designs[finger]
           const i = list.findIndex((c) => c.id === id)
           if (i === -1 || i === list.length - 1) return {}
           const raised = [...list.slice(0, i), ...list.slice(i + 1), list[i]]
-          return edit(s, { designs: { ...s.designs, [finger]: raised } })
+          return tracked(s, edit(s, { designs: { ...s.designs, [finger]: raised } }))
         }),
       removeCharm: (finger, id) =>
         set((s) =>
-          edit(
+          tracked(
             s,
-            { designs: { ...s.designs, [finger]: s.designs[finger].filter((c) => c.id !== id) } },
-            { selectedCharmId: s.selectedCharmId === id ? null : s.selectedCharmId },
+            edit(
+              s,
+              { designs: { ...s.designs, [finger]: s.designs[finger].filter((c) => c.id !== id) } },
+              { selectedCharmId: s.selectedCharmId === id ? null : s.selectedCharmId },
+            ),
           ),
         ),
       selectCharm: (id) => set({ selectedCharmId: id }),
@@ -342,18 +474,21 @@ export const useDesign = create<DesignState>()(
             designs[finger] = mode === 'add' ? [...s.designs[finger], ...copies] : copies
             saved[finger] = s.saved[from]
           }
-          return edit(s, { designs, saved })
+          return tracked(s, edit(s, { designs, saved }))
         }),
       clearFinger: (finger) =>
         set((s) =>
-          edit(
+          tracked(
             s,
-            { designs: { ...s.designs, [finger]: [] }, saved: { ...s.saved, [finger]: false } },
-            { selectedCharmId: null },
+            edit(
+              s,
+              { designs: { ...s.designs, [finger]: [] }, saved: { ...s.saved, [finger]: false } },
+              { selectedCharmId: null },
+            ),
           ),
         ),
       clearAll: () =>
-        set((s) => edit(s, { designs: emptyDesigns(), saved: emptySaved() }, { selectedCharmId: null })),
+        set((s) => tracked(s, edit(s, { designs: emptyDesigns(), saved: emptySaved() }, { selectedCharmId: null }))),
     }),
     {
       name: 'cured-design',
@@ -404,3 +539,20 @@ export const useDesign = create<DesignState>()(
     },
   ),
 )
+
+/**
+ * Group edits into one undo step until the pointer that started them is released, wherever
+ * that happens. Other fingers coming and going don't end it.
+ */
+export function batchUntilRelease(key: string, pointerId: number) {
+  const { beginBatch, endBatch } = useDesign.getState()
+  beginBatch(key)
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    endBatch(key)
+    window.removeEventListener('pointerup', end)
+    window.removeEventListener('pointercancel', end)
+  }
+  window.addEventListener('pointerup', end)
+  window.addEventListener('pointercancel', end)
+}

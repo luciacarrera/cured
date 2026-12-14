@@ -1,20 +1,24 @@
 import { Canvas } from '@react-three/fiber'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fingerInfo } from '../data/fingers'
-import { useDesign } from '../store/designStore'
+import { batchUntilRelease, useDesign } from '../store/designStore'
 import { TIP_SHAPES, type TipShape } from '../scanning/nailShell'
 import { scannedNail, type NailBase } from '../three/loadNail'
 import type { SurfaceHit } from '../three/placement'
 import { centerHit, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId } from '../types'
 import { CharmControls } from './CharmControls'
+import { CharmBox } from './CharmGizmo'
 import { CharmGhost } from './CharmGhost'
 import { charmDef } from '../three/charms'
 import { CharmPalette } from './CharmPalette'
 import { ConfirmDialog } from './ConfirmDialog'
+import { HistoryButtons } from './HistoryButtons'
 import { HandsMiniIcon } from './HandsMiniIcon'
 import { NailScene } from './NailScene'
 import { ViewIcon } from './ViewIcon'
+
+const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
 const PANEL_KEY = 'cured-charm-panel-open'
 
@@ -152,6 +156,7 @@ export function NailEditor({ finger, nail }: Props) {
           preview={drag?.hit ? { type: drag.type, hit: drag.hit } : null}
         />
       </Canvas>
+      <CharmBox finger={finger} />
       {overlay}
     </section>
   )
@@ -212,7 +217,10 @@ export function NailEditor({ finger, nail }: Props) {
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
-            <p className="text-sm text-navy-500">Drag a charm onto the nail. Tap a placed charm to edit it.</p>
+            <p className="text-sm text-navy-500">
+              Drag a charm onto the nail. Tap a placed charm to edit it.
+              {HAS_TOUCH && ' Swipe left with two fingers to undo, right to redo.'}
+            </p>
             <CharmPalette
               onTapAdd={tapAdd}
               onDragMove={dragMove}
@@ -289,6 +297,7 @@ export function NailEditor({ finger, nail }: Props) {
           </h1>
         </div>
         <div className="ml-auto flex items-center gap-1 text-sm">
+          <HistoryButtons />
           {count > 0 && (
             <button
               type="button"
@@ -327,6 +336,8 @@ export function NailEditor({ finger, nail }: Props) {
             <label className="grid grow gap-1">
               Added length <span className="tabular-nums">+{(scan.tip?.extension ?? 0).toFixed(1)} mm</span>
               <input type="range" aria-label="Added length in millimeters" min={0} max={12} step={0.5} value={scan.tip?.extension ?? 0}
+                className="touch-none"
+                onPointerDown={(e) => batchUntilRelease('tip', e.pointerId)}
                 onChange={(event) => setTip(finger, {
                   shape: scan.tip?.shape ?? 'soft-square',
                   extension: Number(event.target.value),

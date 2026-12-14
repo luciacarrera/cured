@@ -1,5 +1,5 @@
 import { useEffect, useId, type CSSProperties } from 'react'
-import { useDesign } from '../store/designStore'
+import { batchUntilRelease, useDesign } from '../store/designStore'
 import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, clampCharmScale, wrapSpin } from '../three/charms'
 import { charmLimits } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
@@ -43,7 +43,11 @@ export function CharmControls({ finger, charm }: { finger: FingerId; charm: Plac
 
   return (
     <div className="flex flex-col gap-4 text-sm text-navy-600">
-      {HAS_TOUCH && <p className="text-xs text-navy-500">Pinch to resize, twist to rotate.</p>}
+      {HAS_TOUCH && (
+        <p className="text-xs text-navy-500">
+          Drag a corner of the box to resize, the round handle to rotate. Swipe left with two fingers to undo, right to redo.
+        </p>
+      )}
       <Slider
         label="Size"
         value={charm.scale}
@@ -127,9 +131,11 @@ function Slider({ label, value, display, min, max, step, onChange, onStep }: Sli
           max={max}
           step={step}
           value={value}
+          // One pull of the slider is one undo step.
+          onPointerDown={(e) => batchUntilRelease('slider', e.pointerId)}
           onChange={(e) => onChange(Number(e.target.value))}
           style={{ '--fill': `${fill}%` } as CSSProperties}
-          className="charm-slider min-w-0 flex-1"
+          className="charm-slider min-w-0 flex-1 touch-none"
         />
         {stepButton(1)}
       </div>

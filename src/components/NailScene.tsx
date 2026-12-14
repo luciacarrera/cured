@@ -2,15 +2,16 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from "@react-three/drei"
 import * as THREE from 'three'
-import { useDesign } from '../store/designStore'
-import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
+import { batchUntilRelease, useDesign } from '../store/designStore'
+import { charmGeometry } from '../three/charms'
 import { buildCuticle, type CharmShape } from '../three/cuticle'
 import { nailScale, type NailBase } from '../three/loadNail'
 import { resinMaterial } from '../three/resinMaterial'
 import { hitToLocal, type SurfaceHit } from '../three/placement'
 import { closestSpinWithoutMoving, createStackResolver, largestScaleWithoutMoving, stackedMatrix } from '../three/stacking'
-import { centerHit, charmLimits, screenHit, type FixedView, type ViewMode } from '../three/viewRegistry'
+import { centerHit, charmLimits, screenHit, viewSnapshot, type FixedView, type ViewMode } from '../three/viewRegistry'
 import type { CharmType, FingerId, PlacedCharm, ResinColor } from '../types'
+import { CharmBoxTracker } from './CharmGizmo'
 import { CharmMaterial, StudioLighting } from './CharmLook'
 
 interface Props {
@@ -25,6 +26,7 @@ interface Props {
 
 /** How close (px) to a charm's outline a touch on the nail still picks that charm. */
 const TOUCH_SLOP_PX = 20
+
 
 const SKIN_MATERIAL = new THREE.MeshStandardMaterial({ color: '#89cff0', roughness: 0.75 })
 
@@ -121,93 +123,66 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     }
   })
 
+  // Save and put back the view, for the two-finger undo tap (it nudges the view as it lands).
+  // Reads the camera at call time: a view button swaps it for another.
+  useEffect(() => {
+    type Controls = { target: THREE.Vector3; update: () => void; enableDamping: boolean }
+    let saved: {
+      camera: THREE.Camera
+      position: THREE.Vector3
+      quaternion: THREE.Quaternion
+      zoom: number
+      target: THREE.Vector3 | null
+    } | null = null
+    const take = () => {
+      const { camera: cam, controls } = get()
+      const target = (controls as unknown as Controls | null)?.target
+      saved = {
+        camera: cam,
+        position: cam.position.clone(),
+        quaternion: cam.quaternion.clone(),
+        zoom: (cam as THREE.PerspectiveCamera | THREE.OrthographicCamera).zoom,
+        target: target ? target.clone() : null,
+      }
+    }
+    const restore = () => {
+      const { camera: cam, controls } = get()
+      if (!saved || saved.camera !== cam) return
+      const ctrl = controls as unknown as Controls | null
+      // Damping would keep easing the view on after the fingers lift: flush that motion
+      // first (an undamped update applies and clears it), then put the view back.
+      const damping = ctrl?.enableDamping ?? false
+      if (ctrl) {
+        ctrl.enableDamping = false
+        ctrl.update()
+      }
+      cam.position.copy(saved.position)
+      cam.quaternion.copy(saved.quaternion)
+      const lens = cam as THREE.PerspectiveCamera | THREE.OrthographicCamera
+      lens.zoom = saved.zoom
+      lens.updateProjectionMatrix()
+      if (ctrl) {
+        if (saved.target) ctrl.target.copy(saved.target)
+        ctrl.update()
+        ctrl.enableDamping = damping
+      }
+    }
+    viewSnapshot.take = take
+    viewSnapshot.restore = restore
+    return () => {
+      if (viewSnapshot.take === take) viewSnapshot.take = null
+      if (viewSnapshot.restore === restore) viewSnapshot.restore = null
+    }
+  }, [get])
+
   /** Turn camera orbit/zoom on or off (it's swapped out when the view mode changes). */
   const setOrbit = (on: boolean) => {
     const ctrl = get().controls as unknown as { enabled: boolean } | null
     if (ctrl) ctrl.enabled = on
   }
 
-  // --- touch: pinch to resize, twist to rotate the selected charm ----------
-  /** Set while two fingers are resizing/rotating a charm; the camera stays put meanwhile. */
-  const gesture = useRef<{
-    id: string
-    scale: number
-    spin: number
-    /** +1 / -1 so the charm turns the same way as the fingers on screen. */
-    dir: 1 | -1
-    dist: number
-    angle: number
-  } | null>(null)
-
-  useEffect(() => {
-    const el = gl.domElement
-    const touches = new Map<number, { x: number; y: number }>()
-    const pair = () => {
-      const [a, b] = [...touches.values()]
-      return { dist: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) }
-    }
-
-    const down = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      if (touches.size !== 2) return
-      const { selectedCharmId, designs } = useDesign.getState()
-      const charm = designs[finger].find((c) => c.id === selectedCharmId)
-      if (!charm) return // nothing selected: the pinch zooms the camera as usual
-      setOrbit(false)
-      // Screen angles grow clockwise (y points down) while spin turns counter-clockwise
-      // when seen from the charm's front; flip when the camera is looking at its back.
-      const view = get().camera.getWorldDirection(new THREE.Vector3())
-      const facing = new THREE.Vector3(...charm.normal).dot(view) < 0
-      gesture.current = { id: charm.id, scale: charm.scale, spin: charm.spin, dir: facing ? -1 : 1, ...pair() }
-    }
-
-    const move = (e: PointerEvent) => {
-      if (!touches.has(e.pointerId)) return
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      const g = gesture.current
-      if (!g || touches.size < 2) return
-      const now = pair()
-      // Growing or turning stops where it would push another charm (or itself) up. Size goes
-      // first, then the turn is checked against the new size.
-      const scale = clampCharmScale((g.scale * now.dist) / g.dist)
-      updateCharm(finger, g.id, { scale: charmLimits.scale ? charmLimits.scale(g.id, scale) : scale })
-      const spin = wrapSpin(g.spin + g.dir * THREE.MathUtils.radToDeg(now.angle - g.angle))
-      const allowed = charmLimits.spin ? charmLimits.spin(g.id, spin, true) : spin
-      updateCharm(finger, g.id, { spin: allowed })
-      // Blocked: measure the rest of the twist from where the charm stopped. Otherwise,
-      // twisting on past the block would flip the shortest way round and swing it back.
-      if (allowed !== spin) {
-        g.spin = allowed
-        g.angle = now.angle
-      }
-    }
-
-    // Lifting one finger pauses the gesture; a new second finger picks it up again.
-    // The camera only comes back once every finger is off the screen.
-    const up = (e: PointerEvent) => {
-      if (!touches.delete(e.pointerId)) return
-      if (touches.size === 0 && gesture.current) {
-        gesture.current = null
-        setOrbit(true)
-      }
-    }
-
-    el.addEventListener('pointerdown', down)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-    return () => {
-      el.removeEventListener('pointerdown', down)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      if (gesture.current) {
-        gesture.current = null
-        setOrbit(true)
-      }
-    }
-  }, [gl, get, finger, updateCharm])
+  /** The pointer dragging a charm, if any: a second finger mustn't pick up another one. */
+  const dragging = useRef<number | null>(null)
 
   // --- selecting and dragging an existing charm ----------------------------
   /**
@@ -262,16 +237,17 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       return
     }
     e.stopPropagation()
-    // The second finger of a pinch/twist mustn't pick up (or select) another charm.
-    if (gesture.current) return
+    if (dragging.current !== null) return
+    dragging.current = e.pointerId
     pressedCharm.current = true
     selectCharm(charm.id)
     setOrbit(false)
+    // Picking up, moving and dropping the charm is one undo step.
+    batchUntilRelease('drag', e.pointerId)
     const pointerId = e.pointerId
     let raised = false
     const move = (ev: PointerEvent) => {
-      // A second finger turns the drag into a pinch/twist; stop moving the charm then.
-      if (ev.pointerId !== pointerId || gesture.current) return
+      if (ev.pointerId !== pointerId) return
       // Pushing into the cuticle wall slides the charm along it.
       const hit = castFromClient(ev.clientX, ev.clientY, charm)
       if (!hit) return
@@ -285,7 +261,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     }
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId) return
-      if (!gesture.current) setOrbit(true)
+      dragging.current = null
+      setOrbit(true)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
@@ -308,7 +285,8 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
       const fix = cuticle.constrain(c, c, castDown)
       if (fix === 'ok' || fix === 'blocked') continue
       pushed.current.set(c.id, `${fix.position.join()}|${c.scale}|${c.spin}`)
-      updateCharm(finger, c.id, fix)
+      // A correction, not an edit: it shouldn't take an undo step of its own.
+      updateCharm(finger, c.id, fix, false)
     }
   }, [charms, cuticle, finger])
 
@@ -323,7 +301,15 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         // Keyed so each view button resets the camera and any zoom/pan.
         <group key={mode}>
           <OrthoViewCamera view={mode} W={W} L={L} H={H} />
-          <OrbitControls makeDefault enableRotate={false} target={[0, mode === 'top' || mode === 'bottom' ? 0 : H / 2, 0]} />
+          {/* The preset views stay put: only the rotate view moves, so two fingers on a preset
+              view are free for the undo tap. */}
+          <OrbitControls
+            makeDefault
+            enableRotate={false}
+            enablePan={false}
+            enableZoom={false}
+            target={[0, mode === 'top' || mode === 'bottom' ? 0 : H / 2, 0]}
+          />
         </group>
       )}
 
@@ -339,7 +325,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
         onPointerDown={(e) => {
           // A press on a locked charm, with only the nail behind it: do nothing.
           pressedCharm.current = lockedPress.current === e.nativeEvent
-          if (pressedCharm.current || e.pointerType !== 'touch' || gesture.current) return
+          if (pressedCharm.current || e.pointerType !== 'touch' || dragging.current !== null) return
           // Fingers are imprecise: a touch just beside a charm picks that charm up. While one
           // is being edited, only that one; a touch beside a locked charm does nothing.
           const editing = useDesign.getState().selectedCharmId
@@ -365,6 +351,11 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
           onPointerDown={(e) => startDrag(e, c)}
         />
       ))}
+
+      <CharmBoxTracker
+        charm={charms.find((c) => c.id === selectedId) ?? null}
+        matrix={matrices[charms.findIndex((c) => c.id === selectedId)] ?? null}
+      />
 
       {/* A charm being dragged in from the palette, shown where it would land (on top of others). */}
       {preview && previewMatrix && <CharmMesh type={preview.type} color={nailColor} matrix={previewMatrix} selected={false} />}
