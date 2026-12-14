@@ -7,7 +7,8 @@ interface Props {
   initialName: string
   /** Sets whose finger sizes can be copied into a new set, most recent first. */
   sizeSources?: NailSet[]
-  onSubmit: (name: string, sizesFrom: string | null) => void
+  /** `sizesFrom` is a set id to copy sizes from; `scan` opens the scanner next. */
+  onSubmit: (name: string, sizesFrom: string | null, scan: boolean) => void
   onCancel: () => void
 }
 
@@ -15,16 +16,16 @@ interface Props {
  * Mount this only while it's open (`{show && <SetNameDialog open … />}`) so
  * the fields start fresh each time.
  *
- * Name a new set (and pick where its nail sizes come from), or rename one.
- * Sizes default to the most recent set, since people usually size their own
- * fingers once and reuse them.
+ * Name a new set (and pick where its nails come from), or rename one.
+ * Scanning comes first; reusing sizes copies them from an earlier set.
  */
 export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSubmit, onCancel }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const ids = useId()
   const [name, setName] = useState(initialName)
-  const [sizesFrom, setSizesFrom] = useState<string>(sizeSources[0]?.id ?? '')
+  const [source, setSource] = useState<'scan' | 'reuse' | 'standard'>('scan')
+  const [reuseFrom, setReuseFrom] = useState<string>(sizeSources[0]?.id ?? '')
 
   useEffect(() => {
     const dialog = ref.current
@@ -57,7 +58,7 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
         className="y2k-glass rounded-3xl p-6 shadow-xl"
         onSubmit={(e) => {
           e.preventDefault()
-          if (canSubmit) onSubmit(name.trim(), create && sizesFrom ? sizesFrom : null)
+          if (canSubmit) onSubmit(name.trim(), create && source === 'reuse' ? reuseFrom : null, create && source === 'scan')
         }}
       >
         <h2 id={`${ids}-title`} className="text-center font-display text-3xl font-bold tracking-wide">
@@ -79,38 +80,50 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
           className="mt-1 w-full rounded-2xl border border-chrome bg-white/90 px-4 py-3 font-display text-lg text-navy-700 shadow-inner placeholder:text-navy-400/70"
         />
 
-        {create && sizeSources.length > 0 && (
+        {create && (
           <fieldset className="mt-5">
-            <legend className="font-pixel text-xl text-navy-500">Nail sizes</legend>
+            <legend className="font-pixel text-xl text-navy-500">Nails</legend>
             <div className="mt-1 grid gap-2">
               <SizeOption
                 name={`${ids}-sizes`}
-                checked={sizesFrom !== ''}
-                onChange={() => setSizesFrom(sizeSources[0].id)}
-                title="Reuse my sizes"
-                detail={
-                  <>
-                    from{' '}
-                    <select
-                      aria-label="Set to copy sizes from"
-                      value={sizesFrom || sizeSources[0].id}
-                      onChange={(e) => setSizesFrom(e.target.value)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="max-w-[12rem] truncate rounded-lg border border-chrome bg-white px-1.5 py-0.5 text-navy-700"
-                    >
-                      {sizeSources.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                }
+                checked={source === 'scan'}
+                onChange={() => setSource('scan')}
+                title="Scan my nails"
+                detail="Custom fit from photos of your nails"
               />
+              {sizeSources.length > 0 && (
+                <SizeOption
+                  name={`${ids}-sizes`}
+                  checked={source === 'reuse'}
+                  onChange={() => setSource('reuse')}
+                  title="Reuse my sizes"
+                  detail={
+                    <>
+                      from{' '}
+                      <select
+                        aria-label="Set to copy sizes from"
+                        value={reuseFrom}
+                        onChange={(e) => {
+                          setReuseFrom(e.target.value)
+                          setSource('reuse')
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="max-w-[12rem] truncate rounded-lg border border-chrome bg-white px-1.5 py-0.5 text-navy-700"
+                      >
+                        {sizeSources.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  }
+                />
+              )}
               <SizeOption
                 name={`${ids}-sizes`}
-                checked={sizesFrom === ''}
-                onChange={() => setSizesFrom('')}
+                checked={source === 'standard'}
+                onChange={() => setSource('standard')}
                 title="Standard sizes"
                 detail="Average fit, adjust per nail later"
               />
@@ -131,7 +144,7 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
             disabled={!canSubmit}
             className="y2k-gloss rounded-full px-6 py-2.5 font-display text-sm font-semibold disabled:opacity-50"
           >
-            <span className="y2k-chrome-label">{create ? 'Create set' : 'Save'}</span>
+            <span className="y2k-chrome-label">{!create ? 'Save' : source === 'scan' ? 'Scan nails' : 'Create set'}</span>
           </button>
         </div>
       </form>

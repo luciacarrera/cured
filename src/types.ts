@@ -25,7 +25,7 @@ export interface PlacedCharm {
 
 import type { MeasuredNail } from './scanning/nailShell'
 
-export type View = 'landing' | 'sets' | 'hands' | 'editor' | 'scan'
+export type View = 'sets' | 'hands' | 'editor' | 'scan'
 
 /** One full set of ten press-ons, saved in the library. */
 export interface NailSet {
@@ -37,4 +37,6 @@ export interface NailSet {
   sizes: Record<FingerId, number>
   saved: Record<FingerId, boolean>
   scans?: Partial<Record<FingerId, MeasuredNail>>
+  /** Made with "Scan my nails": every nail is scanned, in order, before designing. */
+  scanFirst?: boolean
 }

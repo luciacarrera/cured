@@ -153,9 +153,9 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
           mode="create"
           initialName={nextSetName(setsById)}
           sizeSources={sets}
-          onSubmit={(name, sizesFrom) => {
+          onSubmit={(name, sizesFrom, scan) => {
             setCreating(false)
-            createSet(name, sizesFrom)
+            createSet(name, sizesFrom, scan)
           }}
           onCancel={() => setCreating(false)}
         />
