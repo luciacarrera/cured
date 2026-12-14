@@ -285,7 +285,8 @@ export function NailEditor({ finger, nail }: Props) {
             <label className="grid grow gap-1">
               Added length <span className="tabular-nums">+{(scan.tip?.extension ?? 0).toFixed(1)} mm</span>
               <input type="range" aria-label="Added length in millimeters" min={0} max={12} step={0.5} value={scan.tip?.extension ?? 0}
-                onPointerDown={() => batchUntilRelease('tip')}
+                className="touch-none"
+                onPointerDown={(e) => batchUntilRelease('tip', e.pointerId)}
                 onChange={(event) => setTip(finger, {
                   shape: scan.tip?.shape ?? 'soft-square',
                   extension: Number(event.target.value),

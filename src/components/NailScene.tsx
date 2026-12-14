@@ -257,7 +257,7 @@ export function NailScene({ finger, nail, mode, rotateFrom, preview }: Props) {
     selectCharm(charm.id)
     setOrbit(false)
     // Picking up, moving and dropping the charm is one undo step.
-    batchUntilRelease('drag')
+    batchUntilRelease('drag', e.pointerId)
     const pointerId = e.pointerId
     let raised = false
     const move = (ev: PointerEvent) => {

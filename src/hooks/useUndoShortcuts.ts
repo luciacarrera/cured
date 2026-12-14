@@ -63,6 +63,11 @@ export function useUndoShortcuts(onDone?: (what: 'undo' | 'redo') => void) {
       swallowUntil = e.timeStamp + 400
       run(most === 2 ? 'undo' : 'redo')
     }
+    // The browser cancels the touch when it takes it over for a page zoom or scroll: that
+    // was never a tap, even if it was quick and barely moved.
+    const cancel = (e: PointerEvent) => {
+      if (touches.delete(e.pointerId)) moved = true
+    }
     const click = (e: MouseEvent) => {
       if (e.timeStamp > swallowUntil) return
       e.preventDefault()
@@ -74,14 +79,14 @@ export function useUndoShortcuts(onDone?: (what: 'undo' | 'redo') => void) {
     window.addEventListener('pointerdown', down, true)
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', up, true)
-    window.addEventListener('pointercancel', up, true)
+    window.addEventListener('pointercancel', cancel, true)
     window.addEventListener('click', click, true)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', down, true)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', up, true)
-      window.removeEventListener('pointercancel', up, true)
+      window.removeEventListener('pointercancel', cancel, true)
       window.removeEventListener('click', click, true)
     }
   }, [onDone])

@@ -531,11 +531,15 @@ export const useDesign = create<DesignState>()(
   ),
 )
 
-/** Group edits into one undo step until the pointer is released, wherever that happens. */
-export function batchUntilRelease(key: string) {
+/**
+ * Group edits into one undo step until the pointer that started them is released, wherever
+ * that happens. Other fingers coming and going don't end it.
+ */
+export function batchUntilRelease(key: string, pointerId: number) {
   const { beginBatch, endBatch } = useDesign.getState()
   beginBatch(key)
-  const end = () => {
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
     endBatch(key)
     window.removeEventListener('pointerup', end)
     window.removeEventListener('pointercancel', end)

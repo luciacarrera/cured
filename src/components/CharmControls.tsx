@@ -55,13 +55,13 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={CHARM_SCALE_MAX}
           step={0.05}
           value={charm.scale}
-          onPointerDown={() => batchUntilRelease('slider')}
+          onPointerDown={(e) => batchUntilRelease('slider', e.pointerId)}
           onChange={(e) => {
             const wanted = Number(e.target.value)
             // Growing stops where it would push another charm (or itself) up.
             updateCharm(finger, charm.id, { scale: charmLimits.scale ? charmLimits.scale(charm.id, wanted) : wanted })
           }}
-          className="w-32 accent-baby-500"
+          className="w-32 touch-none accent-baby-500"
         />
       </label>
       <label className="flex items-center justify-between gap-2">
@@ -72,13 +72,13 @@ export function CharmControls({ finger }: { finger: FingerId }) {
           max={360}
           step={1}
           value={charm.spin}
-          onPointerDown={() => batchUntilRelease('slider')}
+          onPointerDown={(e) => batchUntilRelease('slider', e.pointerId)}
           onChange={(e) => {
             const wanted = Number(e.target.value)
             // Turning stops where it would push another charm (or itself) up.
             updateCharm(finger, charm.id, { spin: charmLimits.spin ? charmLimits.spin(charm.id, wanted, false) : wanted })
           }}
-          className="w-32 accent-baby-500"
+          className="w-32 touch-none accent-baby-500"
         />
       </label>
       <div className="flex items-center justify-between gap-2">
