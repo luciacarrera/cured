@@ -36,7 +36,8 @@ interface DesignState {
   /** Resin for the nail bodies and new charms. */
   color: ResinColor
 
-  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor) => void
+  /** With `scan`, the new set opens straight into the scanner. */
+  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor, scan?: boolean) => void
   openSet: (id: string) => void
   backToSets: () => void
   renameSet: (id: string, name: string) => void
@@ -45,9 +46,14 @@ interface DesignState {
 
   openFinger: (id: FingerId) => void
   backToHands: () => void
-  openScan: () => void
+  /** Quit the scanner back to the sets. A "Scan my nails" set with no scans yet is thrown away. */
   cancelScan: () => void
+  /** Store a scan for `finger`, then move on to the next one. Ignored unless `finger` is the one being scanned. */
   applyScan: (finger: FingerId, scan: NonNullable<NonNullable<NailSet['scans']>[FingerId]>) => void
+  /** Leave the "all scanned" check for the hands screen, once every nail is scanned. */
+  finishScanning: () => void
+  /** While scanning, throw away the last nail's scan and scan that nail again. */
+  redoLastScan: () => void
   setTip: (finger: FingerId, tip: NailTip) => void
   setSize: (finger: FingerId, size: number) => void
   saveFinger: (finger: FingerId) => void
@@ -117,6 +123,20 @@ export function nextSetName(sets: Record<string, NailSet>) {
   return `Set ${n}`
 }
 
+/** In a "Scan my nails" set, the next finger still to scan; undefined once all ten are done. */
+export const nextToScan = (set: NailSet | undefined): FingerId | undefined =>
+  set?.scanFirst ? FINGERS.find((f) => !set.scans?.[f.id])?.id : undefined
+
+/** A "Scan my nails" set with nothing scanned yet: not worth keeping. */
+const unstarted = (set: NailSet | undefined) =>
+  !!set?.scanFirst && Object.keys(set.scans ?? {}).length === 0
+
+/** Where opening a set lands: the scanner until every nail is scanned, then the hands. */
+const enter = (set: NailSet) => {
+  const next = nextToScan(set)
+  return next ? { ...load(set), view: 'scan' as View, activeFinger: next } : load(set)
+}
+
 /** Apply an edit to the working copy and mirror it into the active set. */
 function edit(
   s: DesignState,
@@ -146,7 +166,7 @@ const load = (set: NailSet) => ({
 export const useDesign = create<DesignState>()(
   persist(
     (set) => ({
-      view: 'landing',
+      view: 'sets',
       activeSetId: null,
       activeFinger: null,
       selectedCharmId: null,
@@ -156,14 +176,19 @@ export const useDesign = create<DesignState>()(
       saved: emptySaved(),
       color: DEFAULT_RESIN,
 
-      createSet: (name, sizesFrom, color) =>
+      createSet: (name, sizesFrom, color, scan = false) =>
         set((s) => {
           const from = sizesFrom ? s.sets[sizesFrom] : undefined
-          const created = newSet(name.trim() || nextSetName(s.sets), from?.sizes, color)
-          return { sets: { ...s.sets, [created.id]: created }, ...load(created) }
+          const created: NailSet = {
+            ...newSet(name.trim() || nextSetName(s.sets), from?.sizes, color),
+            // Reusing a scanned set carries its scanned nail shapes, not just the size numbers.
+            scans: from?.scans && structuredClone(from.scans),
+            scanFirst: scan || undefined,
+          }
+          return { sets: { ...s.sets, [created.id]: created }, ...enter(created) }
         }),
       openSet: (id) =>
-        set((s) => (s.sets[id] ? load(s.sets[id]) : {})),
+        set((s) => (s.sets[id] ? enter(s.sets[id]) : {})),
       backToSets: () =>
         set({ view: 'sets', activeSetId: null, activeFinger: null, selectedCharmId: null }),
       renameSet: (id, name) =>
@@ -195,31 +220,46 @@ export const useDesign = create<DesignState>()(
 
       openFinger: (id) => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
-        const alreadyDesigned = active?.scans?.[id] || s.designs[id].length > 0 || s.saved[id]
-        return { view: alreadyDesigned ? 'editor' : 'scan', activeFinger: id, selectedCharmId: null }
+        const next = nextToScan(active)
+        return next
+          ? { view: 'scan', activeFinger: next, selectedCharmId: null }
+          : { view: 'editor', activeFinger: id, selectedCharmId: null }
       }),
-      openScan: () => set({ view: 'scan', activeFinger: null, selectedCharmId: null }),
-      cancelScan: () => set((s) => ({
-        view: s.activeSetId ? 'hands' : 'landing',
-        activeFinger: null,
-      })),
+      cancelScan: () => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        const { [active?.id ?? '']: _dropped, ...rest } = s.sets
+        return {
+          view: 'sets',
+          activeSetId: null,
+          activeFinger: null,
+          selectedCharmId: null,
+          ...(unstarted(active) && { sets: rest }),
+        }
+      }),
       applyScan: (finger, scan) => set((s) => {
-        if (s.view !== 'scan') return {}
-        const existing = s.activeSetId ? s.sets[s.activeSetId] : undefined
-        if (existing?.designs[finger].length) return {}
-        const active = existing ?? newSet(nextSetName(s.sets))
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        if (s.view !== 'scan' || !active || finger !== nextToScan(active)) return {}
         const updated: NailSet = {
           ...active,
           scans: { ...active.scans, [finger]: scan },
           saved: { ...active.saved, [finger]: false },
           updatedAt: Date.now(),
         }
-        return {
-          ...load(updated),
-          activeFinger: finger,
-          view: 'editor',
-          sets: { ...s.sets, [updated.id]: updated },
-        }
+        const next = nextToScan(updated)
+        // After the last nail, stay in the scanner with no finger: App shows the "all scanned" check.
+        return { activeFinger: next ?? null, sets: { ...s.sets, [updated.id]: updated } }
+      }),
+      finishScanning: () => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        return active && !nextToScan(active) ? load(active) : {}
+      }),
+      redoLastScan: () => set((s) => {
+        const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
+        const last = [...FINGERS].reverse().find((f) => active?.scans?.[f.id])?.id
+        if (s.view !== 'scan' || !active?.scanFirst || !last) return {}
+        const { [last]: _redone, ...scans } = active.scans ?? {}
+        const updated: NailSet = { ...active, scans, updatedAt: Date.now() }
+        return { activeFinger: last, sets: { ...s.sets, [updated.id]: updated } }
       }),
       backToHands: () => set({ view: 'hands', selectedCharmId: null }),
       setTip: (finger, tip) => set((s) => {
@@ -310,7 +350,10 @@ export const useDesign = create<DesignState>()(
       name: 'cured-design',
       storage: createJSONStorage(() => appStorage),
       version: 4,
-      partialize: (s) => ({ sets: s.sets }),
+      // A "Scan my nails" set is kept once its first nail is scanned.
+      partialize: (s) => ({
+        sets: Object.fromEntries(Object.entries(s.sets).filter(([, set]) => !unstarted(set))),
+      }),
       migrate: (persisted, version) => {
         const p = (persisted ?? {}) as Record<string, unknown>
         let sets = (p.sets ?? {}) as Record<string, NailSet>
