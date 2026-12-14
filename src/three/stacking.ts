@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 import type { CharmType, PlacedCharm } from '../types'
-import { charmGeometry, wrapSpin } from './charms'
+import { charmGeometry, isMissingCharm, wrapSpin } from './charms'
 import { EMBED, charmMatrix, charmNormal } from './placement'
 
 /*
@@ -61,8 +61,14 @@ function prepare(type: CharmType): Prepared {
   }
   const step = Math.max(1, Math.ceil(unique.length / MAX_SAMPLES))
   p = { geometry, sphere: geometry.boundingSphere!, samples: unique.filter((_, i) => i % step === 0) }
-  prepared.set(type, p)
+  // The placeholder's probes would outlive it once the real mesh loads.
+  if (!isMissingCharm(type)) prepared.set(type, p)
   return p
+}
+
+/** Drop a deleted uploaded charm's probe points and collision tree. */
+export function forgetStacking(type: CharmType) {
+  prepared.delete(type)
 }
 
 const PROBE_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })

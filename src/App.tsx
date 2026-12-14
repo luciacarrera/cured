@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { Fragment, lazy, Suspense, useState } from 'react'
 import { HandsScreen } from './components/HandsScreen'
 import { LoadingScreen } from './components/LoadingScreen'
 import { useAppReady } from './hooks/useAppReady'
@@ -6,6 +6,7 @@ import { NailEditor } from './components/NailEditor'
 import { SetsScreen } from './components/SetsScreen'
 import { ScanComplete } from './components/ScanComplete'
 import { ScanProgress } from './components/ScanProgress'
+import { useCustomCharms } from './store/customCharms'
 import { useDesign } from './store/designStore'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { useNail } from './three/loadNail'
@@ -25,6 +26,9 @@ export default function App() {
   const scanned = Object.keys(activeSet?.scans ?? {}).length
   const { nail, error } = useNail()
   const ready = useAppReady(nail !== null || error !== null)
+  // Uploaded charms normally load before the first render. If they arrive late, draw the
+  // screens afresh once, so placeholders and anything worked out from them are replaced.
+  const charmsLoaded = useCustomCharms((s) => s.loaded)
 
   return (
     <div className="safe-area h-dvh w-full overflow-hidden y2k-backdrop">
@@ -34,6 +38,7 @@ export default function App() {
           {error}. Run <code>npm run convert-nail</code> or put your STL at public/models/nail.stl.
         </div>
       )}
+      <Fragment key={charmsLoaded ? 'charms' : 'no-charms'}>
       {view === 'scan' && activeSet && activeFinger ? (
         <div className="h-full overflow-y-auto">
           <Suspense fallback={<p>Loading scanner…</p>}>
@@ -74,6 +79,7 @@ export default function App() {
       ) : (
         <HandsScreen nail={nail} />
       )}
+      </Fragment>
     </div>
   )
 }
