@@ -1,18 +1,20 @@
-import { FINGERS, fingerInfo } from '../data/fingers'
+import { fingerInfo, type FingerInfo } from '../data/fingers'
 import type { FingerId } from '../types'
 import { HandsMiniIcon } from './HandsMiniIcon'
 
 interface Props {
   finger: FingerId
+  /** The set's nails, in scan order: all ten, or just one. */
+  fingers: FingerInfo[]
   scanned: number
   /** Scan the previous nail again; offered once at least one nail is scanned. */
   onRedo: () => void
 }
 
-/** Which nail is being scanned, and how far through the ten the set is. */
-export function ScanProgress({ finger, scanned, onRedo }: Props) {
+/** Which nail is being scanned, and how far through its nails the set is. */
+export function ScanProgress({ finger, fingers, scanned, onRedo }: Props) {
   const current = scanned + 1
-  const previous = scanned > 0 ? FINGERS[scanned - 1] : undefined
+  const previous = scanned > 0 ? fingers[scanned - 1] : undefined
   return (
     <div className="mx-auto w-full max-w-xl px-5 pb-3">
       <div className="flex items-center gap-3">
@@ -21,18 +23,18 @@ export function ScanProgress({ finger, scanned, onRedo }: Props) {
           <div className="flex items-baseline justify-between gap-3">
             <p className="truncate font-display text-xl font-semibold text-navy-700">{fingerInfo(finger).label}</p>
             <p className="font-pixel text-lg leading-none text-navy-500 tabular-nums">
-              Nail {current} of {FINGERS.length}
+              Nail {current} of {fingers.length}
             </p>
           </div>
           <div
             role="progressbar"
             aria-label="Nails scanned"
             aria-valuemin={0}
-            aria-valuemax={FINGERS.length}
+            aria-valuemax={fingers.length}
             aria-valuenow={scanned}
             className="mt-1.5 flex gap-1"
           >
-            {FINGERS.map((f, i) => (
+            {fingers.map((f, i) => (
               <span
                 key={f.id}
                 className={`h-2.5 flex-1 rounded-[3px] transition-colors ${

@@ -1,24 +1,27 @@
-import { FINGERS } from '../data/fingers'
+import type { FingerInfo } from '../data/fingers'
 import { HAND_ART } from '../data/handArt'
 
 interface Props {
+  /** The set's nails, in scan order: all ten, or just one. */
+  fingers: FingerInfo[]
   onRedoLast: () => void
   onDone: () => void
 }
 
-/** Shown after the tenth scan, so a bad last photo can still be redone before designing. */
-export function ScanComplete({ onRedoLast, onDone }: Props) {
-  const last = FINGERS[FINGERS.length - 1]
+/** Shown after the last scan, so a bad last photo can still be redone before designing. */
+export function ScanComplete({ fingers, onRedoLast, onDone }: Props) {
+  const last = fingers[fingers.length - 1]
+  const title = fingers.length === 1 ? `${last.label} scanned` : `All ${fingers.length} nails scanned`
   return (
     <main className="flex min-h-full flex-col items-center justify-center px-6 py-8 text-center">
       <div className="y2k-glass w-full max-w-md overflow-hidden rounded-[2rem] px-6 pt-8 pb-6">
         <h2 className="font-display text-3xl font-bold tracking-wide">
-          <span className="y2k-chrome-text" data-text="All 10 nails scanned">
-            All 10 nails scanned
+          <span className="y2k-chrome-text" data-text={title}>
+            {title}
           </span>
         </h2>
         <div className="mx-auto mt-4 flex max-w-xs gap-1" aria-hidden>
-          {FINGERS.map((f) => (
+          {fingers.map((f) => (
             <span key={f.id} className="h-2.5 flex-1 rounded-[3px] bg-baby-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]" />
           ))}
         </div>

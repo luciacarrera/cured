@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js'
 import { zipSync } from 'fflate'
-import { FINGERS, NAIL_SIZES } from '../data/fingers'
+import { NAIL_SIZES, setFingers } from '../data/fingers'
 import { setColors, toResin } from '../data/resinColors'
 import type { NailSet, ResinColor } from '../types'
 import { charmGeometry, merge } from './charms'
@@ -11,10 +11,10 @@ import { saveFile, type SaveResult } from '../platform'
 
 const GAP = 6 // mm between nails on the plate
 
-type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes' | 'scans'>
+type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes' | 'scans' | 'only'>
 
 /**
- * Lay all 10 nails (with charms) out in a 5×2 grid, Y-up, and group the pieces
+ * Lay the set's nails (with charms) out in rows of up to 5, centred on the plate, Y-up, and group the pieces
  * by resin. Every piece keeps its plate position, so the groups line up when
  * exported as separate files.
  */
@@ -26,16 +26,19 @@ export async function buildPlateParts(set: PrintableSet): Promise<Map<ResinColor
   const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length + (s.tip?.extension ?? 0))) + GAP
 
   const parts = new Map<ResinColor, THREE.BufferGeometry[]>(setColors(set).map((c) => [c, []]))
-  FINGERS.forEach((finger, i) => {
+  const fingers = setFingers(set)
+  const cols = Math.min(5, fingers.length)
+  const rows = Math.ceil(fingers.length / 5)
+  fingers.forEach((finger, i) => {
     const col = i % 5
     const row = Math.floor(i / 5)
     const scan = scans[finger.id]
     const nail = scan ? scannedNail(scan) : base
     const scale = nailScale(nail, set.sizes[finger.id])
     const offset = new THREE.Matrix4().makeTranslation(
-      (col - 2) * cellW,
+      (col - (cols - 1) / 2) * cellW,
       0,
-      (row - 0.5) * cellL,
+      (row - (rows - 1) / 2) * cellL,
     )
 
     const nailGeom = nail.geometry.clone()

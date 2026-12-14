@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { appStorage } from '../platform'
 import type { CharmType, FingerId, NailSet, PlacedCharm, ResinColor, Vec3, View } from '../types'
-import { DEFAULT_SIZE, FINGERS } from '../data/fingers'
+import { DEFAULT_SIZE, FINGERS, setFingers } from '../data/fingers'
 import { DEFAULT_RESIN, toResin } from '../data/resinColors'
 import type { NailTip } from '../scanning/nailShell'
 import { reprojectScannedCharms } from '../three/loadNail'
@@ -36,8 +36,8 @@ interface DesignState {
   /** Resin for the nail bodies and new charms. */
   color: ResinColor
 
-  /** With `scan`, the new set opens straight into the scanner. */
-  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor, scan?: boolean) => void
+  /** With `scan`, the new set opens straight into the scanner. With `only`, it's a one-nail set. */
+  createSet: (name: string, sizesFrom?: string | null, color?: ResinColor, scan?: boolean, only?: FingerId | null) => void
   openSet: (id: string) => void
   backToSets: () => void
   renameSet: (id: string, name: string) => void
@@ -66,7 +66,7 @@ interface DesignState {
   /**
    * Copy `from`'s charms onto each nail in `to`, mirrored left-right when
    * `flip` is set, replacing or adding to what's there. Copies take the
-   * source nail's saved state.
+   * source nail's saved state. Nails a one-nail set leaves out are skipped.
    */
   copyDesign: (from: FingerId, to: FingerId[], opts: CopyOptions) => void
   clearFinger: (finger: FingerId) => void
@@ -123,9 +123,12 @@ export function nextSetName(sets: Record<string, NailSet>) {
   return `Set ${n}`
 }
 
-/** In a "Scan my nails" set, the next finger still to scan; undefined once all ten are done. */
+/** In a "Scan my nails" set, the next finger still to scan; undefined once all its nails are done. */
 export const nextToScan = (set: NailSet | undefined): FingerId | undefined =>
-  set?.scanFirst ? FINGERS.find((f) => !set.scans?.[f.id])?.id : undefined
+  set?.scanFirst ? setFingers(set).find((f) => !set.scans?.[f.id])?.id : undefined
+
+/** Whether `finger` is part of `set` (always, unless it's a one-nail set for another finger). */
+const inSet = (set: NailSet | undefined, finger: FingerId) => !set?.only || set.only === finger
 
 /** A "Scan my nails" set with nothing scanned yet: not worth keeping. */
 const unstarted = (set: NailSet | undefined) =>
@@ -176,14 +179,20 @@ export const useDesign = create<DesignState>()(
       saved: emptySaved(),
       color: DEFAULT_RESIN,
 
-      createSet: (name, sizesFrom, color, scan = false) =>
+      createSet: (name, sizesFrom, color, scan = false, only) =>
         set((s) => {
           const from = sizesFrom ? s.sets[sizesFrom] : undefined
+          // A one-nail set only has its one nail's size, so reusing it makes a one-nail set too.
+          const one = from?.only ?? only ?? undefined
+          // Reusing a scanned set carries its scanned nail shapes, not just the size numbers.
+          const scans = one
+            ? from?.scans?.[one] && { [one]: structuredClone(from.scans[one]) }
+            : from?.scans && structuredClone(from.scans)
           const created: NailSet = {
             ...newSet(name.trim() || nextSetName(s.sets), from?.sizes, color),
-            // Reusing a scanned set carries its scanned nail shapes, not just the size numbers.
-            scans: from?.scans && structuredClone(from.scans),
+            scans,
             scanFirst: scan || undefined,
+            only: one,
           }
           return { sets: { ...s.sets, [created.id]: created }, ...enter(created) }
         }),
@@ -221,9 +230,8 @@ export const useDesign = create<DesignState>()(
       openFinger: (id) => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
         const next = nextToScan(active)
-        return next
-          ? { view: 'scan', activeFinger: next, selectedCharmId: null }
-          : { view: 'editor', activeFinger: id, selectedCharmId: null }
+        if (next) return { view: 'scan', activeFinger: next, selectedCharmId: null }
+        return inSet(active, id) ? { view: 'editor', activeFinger: id, selectedCharmId: null } : {}
       }),
       cancelScan: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
@@ -255,7 +263,7 @@ export const useDesign = create<DesignState>()(
       }),
       redoLastScan: () => set((s) => {
         const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
-        const last = [...FINGERS].reverse().find((f) => active?.scans?.[f.id])?.id
+        const last = [...setFingers(active)].reverse().find((f) => active?.scans?.[f.id])?.id
         if (s.view !== 'scan' || !active?.scanFirst || !last) return {}
         const { [last]: _redone, ...scans } = active.scans ?? {}
         const updated: NailSet = { ...active, scans, updatedAt: Date.now() }
@@ -325,8 +333,9 @@ export const useDesign = create<DesignState>()(
         set((s) => {
           const designs = { ...s.designs }
           const saved = { ...s.saved }
+          const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
           for (const finger of to) {
-            if (finger === from) continue
+            if (finger === from || !inSet(active, finger)) continue
             const copies = s.designs[from].map((c) =>
               flip ? mirrorCharm(c, newId()) : { ...structuredClone(c), id: newId() },
             )
