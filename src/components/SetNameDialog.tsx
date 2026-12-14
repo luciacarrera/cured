@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { NailSet } from '../types'
+import { DEFAULT_RESIN } from '../data/resinColors'
+import type { NailSet, ResinColor } from '../types'
+import { ResinPicker } from './ResinPicker'
 
 interface Props {
   open: boolean
@@ -7,7 +9,7 @@ interface Props {
   initialName: string
   /** Sets whose finger sizes can be copied into a new set, most recent first. */
   sizeSources?: NailSet[]
-  onSubmit: (name: string, sizesFrom: string | null) => void
+  onSubmit: (name: string, sizesFrom: string | null, color: ResinColor) => void
   onCancel: () => void
 }
 
@@ -25,6 +27,7 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
   const ids = useId()
   const [name, setName] = useState(initialName)
   const [sizesFrom, setSizesFrom] = useState<string>(sizeSources[0]?.id ?? '')
+  const [color, setColor] = useState<ResinColor>(DEFAULT_RESIN)
 
   useEffect(() => {
     const dialog = ref.current
@@ -57,7 +60,7 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
         className="y2k-glass rounded-3xl p-6 shadow-xl"
         onSubmit={(e) => {
           e.preventDefault()
-          if (canSubmit) onSubmit(name.trim(), create && sizesFrom ? sizesFrom : null)
+          if (canSubmit) onSubmit(name.trim(), create && sizesFrom ? sizesFrom : null, color)
         }}
       >
         <h2 id={`${ids}-title`} className="text-center font-display text-3xl font-bold tracking-wide">
@@ -78,6 +81,15 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
           placeholder="Birthday set, Chrome hearts…"
           className="mt-1 w-full rounded-2xl border border-chrome bg-white/90 px-4 py-3 font-display text-lg text-navy-700 shadow-inner placeholder:text-navy-400/70"
         />
+
+        {create && (
+          <fieldset className="mt-5">
+            <legend className="font-pixel text-xl text-navy-500">Resin colour</legend>
+            <div className="mt-1">
+              <ResinPicker value={color} onChange={setColor} label="Resin colour" />
+            </div>
+          </fieldset>
+        )}
 
         {create && sizeSources.length > 0 && (
           <fieldset className="mt-5">
