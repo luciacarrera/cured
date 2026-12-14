@@ -28,49 +28,68 @@ def decode(value, flags):
         raise ValueError('Invalid image dimensions')
     return image
 
-MARKER_SIDE_MM = 30
+# Printed markers by ArUco id: the 30 mm marker and the 1¼ in (31.75 mm) marker.
+# Neither id decodes as a marker when mirrored, so a flipped photo can't swap sizes.
+MARKER_SIDES_MM = {23: 30.0, 24: 31.75}
+PLACEMENT_MARKER_ID = 23
 MARKERS = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50))
 
-# US Letter placement sheet coordinates relative to the marker's upper-left.
+# Placement sheet coordinates relative to the 30 mm marker's upper-left.
 # The finger guide spans x=94–122 mm; the marker starts at x=140 mm.
 PLACEMENT_MM = np.float32([
     [-46, 72], [-46, 15], [-44, 7], [-39, 2], [-32, 0],
     [-25, 2], [-20, 7], [-18, 15], [-18, 72],
 ])
 
+def find_markers(photo):
+    for mirrored in (False, True):
+        corners, ids, _ = MARKERS.detectMarkers(cv2.flip(photo, 1) if mirrored else photo)
+        if ids is None:
+            continue
+        ids = ids.ravel()
+        found = []
+        for index, marker_id in enumerate(ids):
+            if marker_id in MARKER_SIDES_MM and np.count_nonzero(ids == marker_id) == 1:
+                quad = corners[index].reshape(4, 2)
+                if mirrored:
+                    # Keep the printed corner order, but return coordinates in the original image.
+                    quad[:, 0] = photo.shape[1] - 1 - quad[:, 0]
+                found.append((int(marker_id), quad))
+        if found:
+            return found
+    return []
+
 def marker_scale(photo, mask):
-    corners, ids, _ = MARKERS.detectMarkers(photo)
-    mirrored = ids is None or np.count_nonzero(ids == 23) != 1
-    if mirrored:
-        corners, ids, _ = MARKERS.detectMarkers(cv2.flip(photo, 1))
-    if ids is None or np.count_nonzero(ids == 23) != 1:
-        return None
-    quad = corners[int(np.flatnonzero(ids == 23)[0])].reshape(4, 2)
-    if mirrored:
-        # Keep the printed corner order, but return coordinates in the original image.
-        quad[:, 0] = photo.shape[1] - 1 - quad[:, 0]
-    sides = np.linalg.norm(quad - np.roll(quad, 1, axis=0), axis=1)
-    if sides.min() < 40:
-        return None
     y, x = np.nonzero(mask[:, :, 3] >= 45)
     if not len(x):
         return None
     center = np.array([x.mean(), y.mean()])
-    if np.linalg.norm(center - quad.mean(axis=0)) > 2.2 * sides.mean():
-        return None
-    side = MARKER_SIDE_MM
-    physical = np.float32([[0, 0], [side, 0], [side, side], [0, side]])
-    transform = cv2.getPerspectiveTransform(quad.astype(np.float32), physical)
-    probes = center + np.array([[0, 0], [1, 0], [0, 1]])
-    mapped = cv2.perspectiveTransform(probes[None], transform)[0]
-    scales = np.linalg.svd(mapped[1:] - mapped[0], compute_uv=False)
-    if not np.isfinite(scales).all() or scales[1] <= 0 or scales[0] / scales[1] > 1.12:
-        return None
-    cx, cy = mapped[0]
-    guide = cv2.perspectiveTransform(PLACEMENT_MM[None], np.linalg.inv(transform))[0]
-    return dict(mmPerPixel=float(scales.mean()), validCoverage=1.0, method='marker',
-                placement=dict(aligned=bool(-44 <= cx <= -20 and -4 <= cy <= 28),
-                               points=guide.tolist()))
+    best = None
+    for marker_id, quad in find_markers(photo):
+        sides = np.linalg.norm(quad - np.roll(quad, 1, axis=0), axis=1)
+        if sides.min() < 40:
+            continue
+        if np.linalg.norm(center - quad.mean(axis=0)) > 2.2 * sides.mean():
+            continue
+        side = MARKER_SIDES_MM[marker_id]
+        physical = np.float32([[0, 0], [side, 0], [side, side], [0, side]])
+        transform = cv2.getPerspectiveTransform(quad.astype(np.float32), physical)
+        probes = center + np.array([[0, 0], [1, 0], [0, 1]])
+        mapped = cv2.perspectiveTransform(probes[None], transform)[0]
+        scales = np.linalg.svd(mapped[1:] - mapped[0], compute_uv=False)
+        if not np.isfinite(scales).all() or scales[1] <= 0 or scales[0] / scales[1] > 1.12:
+            continue
+        result = dict(mmPerPixel=float(scales.mean()), validCoverage=1.0, method='marker',
+                      markerSideMM=side)
+        if marker_id == PLACEMENT_MARKER_ID:
+            cx, cy = mapped[0]
+            guide = cv2.perspectiveTransform(PLACEMENT_MM[None], np.linalg.inv(transform))[0]
+            result['placement'] = dict(aligned=bool(-44 <= cx <= -20 and -4 <= cy <= 28),
+                                       points=guide.tolist())
+        # With both markers in view, trust the one that covers more pixels.
+        if best is None or sides.mean() > best[0]:
+            best = (sides.mean(), result)
+    return None if best is None else best[1]
 
 
 def estimate(payload):
@@ -83,7 +102,7 @@ def estimate(payload):
     if calibrated is not None:
         return calibrated
     if not MODEL_PATH:
-        raise ValueError("A visible 30 mm marker is required")
+        raise ValueError("A visible 30 mm or 1¼ in marker is required")
     width, height = 644, 364
     pixels = cv2.cvtColor(cv2.resize(photo, (width, height)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
     pixels -= np.array([.485, .456, .406], dtype=np.float32)

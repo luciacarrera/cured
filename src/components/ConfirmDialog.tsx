@@ -6,6 +6,10 @@ interface Props {
   message?: string
   confirmLabel?: string
   cancelLabel?: string
+  /** Hide the cancel button; Escape still calls onCancel. */
+  hideCancel?: boolean
+  /** Set false to keep the dialog open when the backdrop is clicked. */
+  closeOnBackdrop?: boolean
   /** 'danger' (default) for actions that delete work; 'default' for everything else. */
   tone?: 'danger' | 'default'
   /** Optional second choice, shown between Cancel and the main action. */
@@ -24,6 +28,8 @@ export function ConfirmDialog({
   message,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
+  hideCancel = false,
+  closeOnBackdrop = true,
   tone = 'danger',
   secondaryLabel,
   onSecondary,
@@ -50,7 +56,7 @@ export function ConfirmDialog({
         onCancel()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel()
+        if (closeOnBackdrop && e.target === e.currentTarget) onCancel()
       }}
       className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-3xl bg-transparent p-0 backdrop:bg-navy-700/40 backdrop:backdrop-blur-sm"
     >
@@ -63,14 +69,16 @@ export function ConfirmDialog({
         {message && <p className="mt-2 text-sm text-navy-500">{message}</p>}
         {children}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <button
-            type="button"
-            autoFocus
-            onClick={onCancel}
-            className="y2k-gloss rounded-full px-5 py-2.5 font-display text-sm font-semibold"
-          >
-            <span className="y2k-chrome-label">{cancelLabel}</span>
-          </button>
+          {!hideCancel && (
+            <button
+              type="button"
+              autoFocus
+              onClick={onCancel}
+              className="y2k-gloss rounded-full px-5 py-2.5 font-display text-sm font-semibold"
+            >
+              <span className="y2k-chrome-label">{cancelLabel}</span>
+            </button>
+          )}
           {secondaryLabel && onSecondary && (
             <button
               type="button"
@@ -92,6 +100,7 @@ export function ConfirmDialog({
           ) : (
             <button
               type="button"
+              autoFocus={hideCancel}
               onClick={onConfirm}
               className="rounded-full bg-navy-600 px-5 py-2.5 font-display text-sm font-semibold text-white shadow-lg shadow-baby-200 transition hover:bg-navy-700"
             >

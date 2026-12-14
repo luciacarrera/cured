@@ -283,14 +283,15 @@ export default function Scanner({ onUseScan, onCancel }: {
     })
   }
 
-  function retake() {
+  function retake(angle: View = view) {
     stopCamera()
     setReview(false)
     setError('')
+    setView(angle)
 
     setImages(previous => {
       const updated = { ...previous }
-      delete updated[view]
+      delete updated[angle]
       return updated
     })
   }
@@ -534,7 +535,7 @@ export default function Scanner({ onUseScan, onCancel }: {
 </button>
 <button
                   className={secondary}
-                  onClick={retake}
+                  onClick={() => retake()}
                   disabled={loading}
                 >
                   Retake
@@ -649,7 +650,7 @@ export default function Scanner({ onUseScan, onCancel }: {
 
       {images.top && (
         <div hidden={!review} className="pb-3">
-          <AutoDetection images={images} cameraTop={cameraTop} requestedView={view} onCapture={selectView} onUseScan={onUseScan} />
+          <AutoDetection images={images} cameraTop={cameraTop} requestedView={view} visible={review} onCapture={selectView} onRetake={retake} onUseScan={onUseScan} />
         </div>
       )}
     </main>
