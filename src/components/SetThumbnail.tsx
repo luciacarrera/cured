@@ -1,9 +1,11 @@
 import { FINGERS } from '../data/fingers'
 import { HAND_ART, NAIL_SPOTS } from '../data/handArt'
-import { charmDef } from '../three/charms'
+import { useId } from 'react'
+import { nailTint } from '../data/resinColors'
 import type { NailBase } from '../three/loadNail'
 import type { NailSet } from '../types'
 import { previewPoint } from './HandsIllustration'
+import { ResinStripes, resinFill } from './ResinStripes'
 
 /**
  * The painted hands cropped to the fingertips, with a set's charms drawn on
@@ -11,6 +13,8 @@ import { previewPoint } from './HandsIllustration'
  * read at card size.
  */
 export function SetThumbnail({ set, nail }: { set: NailSet; nail: NailBase | null }) {
+  const stripes = `${useId()}-stripes`
+  const tint = nailTint(set.color, `url(#${stripes})`)
   return (
     <svg
       viewBox={`-20 -20 ${HAND_ART.width + 40} ${((HAND_ART.width + 40) * 9) / 16}`}
@@ -19,18 +23,22 @@ export function SetThumbnail({ set, nail }: { set: NailSet; nail: NailBase | nul
       aria-hidden
       focusable={false}
     >
+      <defs>
+        <ResinStripes id={stripes} period={6} />
+      </defs>
       <image href={HAND_ART.url} width={HAND_ART.width} height={HAND_ART.height} />
       {FINGERS.map(({ id }) => {
         const s = NAIL_SPOTS[id]
         const charms = set.designs[id] ?? []
         return (
           <g key={id} transform={`translate(${s.cx} ${s.cy}) rotate(${s.angle})`}>
+            {tint && <ellipse rx={s.rx} ry={s.ry} {...tint} />}
             {charms.length > 0 && (
               <ellipse
                 rx={s.rx + 3}
                 ry={s.ry + 3}
                 fill="white"
-                fillOpacity={0.35}
+                fillOpacity={tint ? 0 : 0.35}
                 stroke="white"
                 strokeWidth={3}
               />
@@ -44,7 +52,7 @@ export function SetThumbnail({ set, nail }: { set: NailSet; nail: NailBase | nul
                     cx={p.x}
                     cy={p.y}
                     r={8 * c.scale}
-                    fill={charmDef(c.type).color}
+                    fill={resinFill(c.color, stripes)}
                     stroke="#8a5a4a"
                     strokeOpacity={0.5}
                     strokeWidth={1.2}
