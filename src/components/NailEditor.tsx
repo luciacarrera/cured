@@ -216,16 +216,14 @@ export function NailEditor({ finger, nail }: Props) {
               <span aria-hidden>×</span>
             </button>
           </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
+            <p className="text-sm text-navy-500">Drag a charm onto the nail. Tap a placed charm to edit it.</p>
             <CharmPalette
               onTapAdd={tapAdd}
               onDragMove={dragMove}
               onDrop={dropAt}
               onDragCancel={() => setDrag(null)}
             />
-            <p className="border-t border-chrome pt-3 text-sm text-navy-500">
-              Drag a charm onto the nail. Tap a placed charm to edit it.
-            </p>
           </div>
         </>
       )}
