@@ -5,13 +5,13 @@ import { FINGERS, NAIL_SIZES } from '../data/fingers'
 import { setColors, toResin } from '../data/resinColors'
 import type { NailSet, ResinColor } from '../types'
 import { charmGeometry, merge } from './charms'
-import { loadNail, nailScale } from './loadNail'
-import { charmMatrix } from './placement'
+import { loadNail, nailScale, scannedNail } from './loadNail'
+import { resolveCharmMatrices } from './stacking'
 import { saveFile, type SaveResult } from '../platform'
 
 const GAP = 6 // mm between nails on the plate
 
-type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes'>
+type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes' | 'scans'>
 
 /**
  * Lay all 10 nails (with charms) out in a 5×2 grid, Y-up, and group the pieces
@@ -19,14 +19,18 @@ type PrintableSet = Pick<NailSet, 'name' | 'color' | 'designs' | 'sizes'>
  * exported as separate files.
  */
 export async function buildPlateParts(set: PrintableSet): Promise<Map<ResinColor, THREE.BufferGeometry[]>> {
-  const nail = await loadNail()
-  const cellW = Math.max(...NAIL_SIZES.map((s) => s.width)) + GAP
-  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length)) + GAP
+  const base = await loadNail()
+  const scans = set.scans ?? {}
+  const measured = Object.values(scans)
+  const cellW = Math.max(...NAIL_SIZES.map((s) => s.width), ...measured.map((s) => s.width)) + GAP
+  const cellL = Math.max(...NAIL_SIZES.map((s) => s.length), ...measured.map((s) => s.length + (s.tip?.extension ?? 0))) + GAP
 
   const parts = new Map<ResinColor, THREE.BufferGeometry[]>(setColors(set).map((c) => [c, []]))
   FINGERS.forEach((finger, i) => {
     const col = i % 5
     const row = Math.floor(i / 5)
+    const scan = scans[finger.id]
+    const nail = scan ? scannedNail(scan) : base
     const scale = nailScale(nail, set.sizes[finger.id])
     const offset = new THREE.Matrix4().makeTranslation(
       (col - 2) * cellW,
@@ -39,9 +43,12 @@ export async function buildPlateParts(set: PrintableSet): Promise<Map<ResinColor
     nailGeom.applyMatrix4(offset)
     parts.get(toResin(set.color))!.push(nailGeom)
 
-    for (const charm of set.designs[finger.id] ?? []) {
+    // Same stacking as on screen: charms in each other's way rest on top, never overlap.
+    const charms = set.designs[finger.id] ?? []
+    const matrices = resolveCharmMatrices(charms, scale)
+    for (const [i, charm] of charms.entries()) {
       const g = charmGeometry(charm.type).clone()
-      g.applyMatrix4(charmMatrix(charm, scale))
+      g.applyMatrix4(matrices[i])
       g.applyMatrix4(offset)
       parts.get(toResin(charm.color))!.push(g)
     }

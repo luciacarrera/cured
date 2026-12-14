@@ -1,0 +1,48 @@
+/* Scan review layout. Shared Cured tokens and utilities remain in index.css. */
+.cured-workspace .cured-scan-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 0.57fr) !important;
+  align-items: start;
+}
+
+.cured-workspace .cured-scan-layout img {
+  max-height: min(48dvh, 440px) !important;
+}
+
+.cured-workspace .cured-scan-layout .cured-results {
+  padding: 12px;
+}
+
+@media (max-width: 610px) {
+  .cured-workspace .cured-scan-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .cured-workspace .cured-scan-layout img {
+    max-height: 31dvh !important;
+  }
+}
+
+.cured-scan-developer {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 420px) {
+  .cured-workspace .cured-review-actions button {
+    font-size: 0.75rem;
+    padding: 0.2rem 0.35rem;
+  }
+
+  .cured-workspace .cured-review-actions {
+    gap: 0.25rem;
+  }
+
+  .cured-workspace .cured-scan-layout img {
+    max-height: 27dvh !important;
+  }
+}
+
+.cured-workspace .cured-results > .cured-measurement-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  max-width: none;
+}
