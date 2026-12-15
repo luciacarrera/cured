@@ -35,7 +35,8 @@ export interface PlacedCharm {
 
 import type { MeasuredNail } from './scanning/nailShell'
 
-export type View = 'sets' | 'hands' | 'editor' | 'scan'
+/** `tips` picks one tip shape and length for the whole set, right after it's made or scanned. */
+export type View = 'sets' | 'hands' | 'editor' | 'scan' | 'tips'
 
 /** One full set of ten press-ons, saved in the library. */
 export interface NailSet {
@@ -51,6 +52,8 @@ export interface NailSet {
   scans?: Partial<Record<FingerId, MeasuredNail>>
   /** Made with "Scan my nails": every nail is scanned, in order, before designing. */
   scanFirst?: boolean
+  /** Its tips aren't chosen yet, so opening it lands on the tip step. Cleared once they are. */
+  pickTips?: boolean
   /** A one-nail set: only this finger is scanned, designed and printed. The rest are locked. */
   only?: FingerId
 }

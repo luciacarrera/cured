@@ -2,7 +2,7 @@ import { FINGERS, lockedFingers } from '../data/fingers'
 import { HAND_ART, NAIL_SPOTS } from '../data/handArt'
 import { useId } from 'react'
 import { nailTint } from '../data/resinColors'
-import type { NailBase } from '../three/loadNail'
+import { scannedNail, type NailBase } from '../three/loadNail'
 import type { NailSet } from '../types'
 import { previewPoint } from './HandsIllustration'
 import { LockedNail } from './LockedNail'
@@ -32,6 +32,9 @@ export function SetThumbnail({ set, nail }: { set: NailSet; nail: NailBase | nul
       {FINGERS.map(({ id }) => {
         const s = NAIL_SPOTS[id]
         const charms = set.designs[id] ?? []
+        // A nail with its own shape (scanned, or given a tip) places charms on that shape.
+        const scan = set.scans?.[id]
+        const fingerNail = scan ? scannedNail(scan) : nail
         return (
           <g key={id} transform={`translate(${s.cx} ${s.cy}) rotate(${s.angle})`}>
             {tint && <ellipse rx={s.rx} ry={s.ry} {...tint} />}
@@ -46,9 +49,9 @@ export function SetThumbnail({ set, nail }: { set: NailSet; nail: NailBase | nul
                 strokeWidth={3}
               />
             )}
-            {nail &&
+            {fingerNail &&
               charms.map((c) => {
-                const p = previewPoint(c, s, nail)
+                const p = previewPoint(c, s, fingerNail)
                 return (
                   <circle
                     key={c.id}
