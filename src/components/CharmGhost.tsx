@@ -23,6 +23,10 @@ interface Props {
 export function CharmGhost({ type, x, y, hidden }: Props) {
   // A new charm starts in the set's resin.
   const color = useDesign((s) => s.color)
+  const geometry = charmGeometry(type)
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+  // Built-ins fit a 4.6 mm view; bigger uploaded charms widen it so they stay whole.
+  const view = Math.max(4.6, geometry.boundingSphere!.radius * 2.2)
   return createPortal(
     <div
       aria-hidden
@@ -32,13 +36,13 @@ export function CharmGhost({ type, x, y, hidden }: Props) {
       <Canvas
         orthographic
         // Seen from above and slightly in front, so it reads as a solid charm.
-        camera={{ position: [0, 40, 22], zoom: SIZE / 4.6, near: 1, far: 200 }}
+        camera={{ position: [0, 40, 22], zoom: SIZE / view, near: 1, far: 200 }}
         dpr={[1, 2]}
         gl={{ antialias: true, alpha: true }}
         style={{ pointerEvents: 'none' }}
       >
         <StudioLighting />
-        <mesh geometry={charmGeometry(type)} position={[0, -0.6, 0]}>
+        <mesh geometry={geometry} position={[0, -0.6, 0]}>
           <CharmMaterial type={type} color={color} />
         </mesh>
       </Canvas>
