@@ -4,6 +4,7 @@ import { DEFAULT_RESIN } from '../data/resinColors'
 import type { FingerId, NailSet, ResinColor } from '../types'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResinPicker } from './ResinPicker'
+import { ArrowLeft, Camera, Check, Plus, X } from 'lucide-react'
 
 interface Props {
   open: boolean
@@ -224,15 +225,17 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-full px-5 py-2.5 font-display text-sm font-semibold text-navy-500 transition hover:bg-white/70"
+              className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 font-display text-sm font-semibold text-navy-500 transition hover:bg-white/70"
             >
+              <X aria-hidden className="size-4 shrink-0" />
               Cancel
             </button>
             <button
               type="submit"
               disabled={!canSubmit}
-              className="y2k-gloss rounded-full px-6 py-2.5 font-display text-sm font-semibold disabled:opacity-50"
+              className="y2k-gloss inline-flex items-center gap-2 rounded-full px-6 py-2.5 font-display text-sm font-semibold disabled:opacity-50"
             >
+              {!create ? <Check aria-hidden className="size-4 shrink-0 text-steel" /> : source === 'scan' ? <Camera aria-hidden className="size-4 shrink-0 text-steel" /> : <Plus aria-hidden className="size-4 shrink-0 text-steel" />}
               <span className="y2k-chrome-label">{!create ? 'Save' : source === 'scan' ? (oneNail ? 'Scan nail' : 'Scan nails') : 'Create set'}</span>
             </button>
           </div>
@@ -244,7 +247,9 @@ export function SetNameDialog({ open, mode, initialName, sizeSources = [], onSub
         message={`“${sizeSources.find((s) => s.id === reuseFrom)?.name}” is a one-nail set, so this set will only have your ${fingerInfo(nail).label.toLowerCase()} nail to design.`}
         tone="default"
         confirmLabel="Create set"
+        confirmIcon={Plus}
         cancelLabel="Go back"
+        cancelIcon={ArrowLeft}
         onConfirm={() => {
           setWarnOneNail(false)
           submit()

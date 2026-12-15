@@ -11,6 +11,7 @@ import {
 } from '../scanning/nailShell'
 import { useDesign } from '../store/designStore'
 import type { FingerId, NailSet } from '../types'
+import { ArrowLeft, Paintbrush } from 'lucide-react'
 
 /** `null` is the scanned nail's own tip. */
 type Choice = TipShape | null
@@ -98,11 +99,7 @@ export function TipStep() {
           aria-label="Back"
           className="flex size-12 items-center justify-center rounded-full border border-chrome bg-white/70 text-navy-500 transition hover:bg-white"
         >
-          {/* Lucide arrow-left */}
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m12 19-7-7 7-7" />
-            <path d="M19 12H5" />
-          </svg>
+          <ArrowLeft aria-hidden className="size-6" />
         </button>
         <h1 className="font-display text-3xl font-bold tracking-wide sm:text-4xl">
           <span className="y2k-chrome-text" data-text="Length & tip">
@@ -226,8 +223,9 @@ export function TipStep() {
           <button
             type="button"
             onClick={() => setAllTips(choice, mm)}
-            className="y2k-gloss mt-auto self-end rounded-full px-7 py-3 font-display text-base font-semibold"
+            className="y2k-gloss mt-auto flex items-center gap-2 self-end rounded-full px-7 py-3 font-display text-base font-semibold"
           >
+            <Paintbrush aria-hidden className="size-5 shrink-0 text-steel" />
             <span className="y2k-chrome-label">Start designing</span>
           </button>
         </section>

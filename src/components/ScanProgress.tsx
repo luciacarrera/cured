@@ -1,4 +1,5 @@
 import type { FingerInfo } from '../data/fingers'
+import { RotateCcw } from 'lucide-react'
 
 interface Props {
   /** The set's nails, in scan order: all ten, or just one. */
@@ -19,8 +20,9 @@ export function ScanProgress({ fingers, scanned, onRedo, className = 'w-64' }: P
           <button
             type="button"
             onClick={onRedo}
-            className="text-sm text-navy-500 underline underline-offset-2 hover:text-navy-700"
+            className="inline-flex items-center gap-1.5 text-sm text-navy-500 underline underline-offset-2 hover:text-navy-700"
           >
+            <RotateCcw aria-hidden className="size-4 shrink-0" />
             Redo previous finger
           </button>
         ) : <span />}

@@ -16,6 +16,7 @@ import { HistoryButtons } from './HistoryButtons'
 import { HandsMiniIcon } from './HandsMiniIcon'
 import { NailScene } from './NailScene'
 import { ViewIcon } from './ViewIcon'
+import { Check, Eraser, Sparkles, X } from 'lucide-react'
 
 const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
@@ -188,7 +189,7 @@ export function NailEditor({ finger, nail }: Props) {
               title="Stop editing charm"
               className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
             >
-              <span aria-hidden>×</span>
+              <X aria-hidden className="size-5" />
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
@@ -211,7 +212,7 @@ export function NailEditor({ finger, nail }: Props) {
               title="Hide charms"
               className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
             >
-              <span aria-hidden>×</span>
+              <X aria-hidden className="size-5" />
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
@@ -239,9 +240,7 @@ export function NailEditor({ finger, nail }: Props) {
       title="Show charms"
       className="y2k-gloss absolute left-3 top-3 z-20 flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
     >
-      <span aria-hidden className="text-navy-600">
-        ✦
-      </span>
+      <Sparkles aria-hidden className="size-4 shrink-0 text-steel" />
       <span className="y2k-chrome-label">Charms</span>
     </button>
   )
@@ -306,16 +305,18 @@ export function NailEditor({ finger, nail }: Props) {
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="min-h-11 rounded-full px-3 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50 sm:px-4 sm:py-3"
+              className="flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2.5 text-sm text-rose-600 transition hover:bg-rose-50 sm:px-4 sm:py-3"
             >
+              <Eraser aria-hidden className="size-4 shrink-0" />
               Reset
             </button>
           )}
           <button
             type="button"
             onClick={() => saveFinger(finger)}
-            className="y2k-gloss rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap sm:px-6 sm:py-3 sm:text-base"
+            className="y2k-gloss flex items-center gap-2 rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap sm:px-6 sm:py-3 sm:text-base"
           >
+            <Check aria-hidden className="size-4 shrink-0 text-steel" />
             <span className="y2k-chrome-label">Save nail</span>
           </button>
         </div>
@@ -349,6 +350,7 @@ export function NailEditor({ finger, nail }: Props) {
         title="Reset this nail?"
         message={`This removes ${count === 1 ? 'the 1 charm' : `all ${count} charms`} from your ${info.label.toLowerCase()} nail.`}
         confirmLabel="Reset"
+        confirmIcon={Eraser}
         onConfirm={() => {
           clearFinger(finger)
           setConfirmClear(false)

@@ -7,6 +7,7 @@ import { HandsMiniIcon } from '../components/HandsMiniIcon'
 import { ScanProgress } from '../components/ScanProgress'
 import { fingerInfo, type FingerInfo } from '../data/fingers'
 import type { FingerId } from '../types'
+import { ArrowRight, Check, Eye, Plus, Ruler, SkipForward, type LucideIcon, ZoomOut } from 'lucide-react'
 
 const NailShellPreview = lazy(() => import('./NailShellPreview'))
 
@@ -25,10 +26,10 @@ const stepLabels: Record<Step, string> = { top: 'Top', front: 'Front', side: 'Si
 let keepCameraOn = false
 
 const primary =
-  'y2k-gloss min-h-14 rounded-full px-6 font-display text-lg font-semibold transition disabled:opacity-50'
+  'y2k-gloss flex min-h-14 items-center justify-center gap-2 rounded-full px-6 font-display text-lg font-semibold transition disabled:opacity-50'
 
 const secondary =
-  'min-h-12 rounded-full border border-chrome bg-white/70 px-5 font-display text-base font-medium text-navy-500 transition hover:bg-white'
+  'flex min-h-12 items-center justify-center gap-2 rounded-full border border-chrome bg-white/70 px-5 font-display text-base font-medium text-navy-500 transition hover:bg-white'
 
 export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, onCancel }: {
   finger: FingerId
@@ -302,16 +303,16 @@ export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, o
 
   const done: Record<Step, boolean> = { top: Boolean(outline), front: Boolean(front), side: Boolean(side), review: false }
 
-  let primaryAction: { label: string; onClick: () => void; disabled?: boolean } | null = null
-  let secondaryAction: { label: string; onClick: () => void } | null = null
-  if (step === 'top' && photoView) primaryAction = { label: 'Next', onClick: () => goTo('front'), disabled: !outlineDetected }
+  let primaryAction: { label: string; icon: LucideIcon; onClick: () => void; disabled?: boolean } | null = null
+  let secondaryAction: { label: string; icon: LucideIcon; onClick: () => void } | null = null
+  if (step === 'top' && photoView) primaryAction = { label: 'Next', icon: ArrowRight, onClick: () => goTo('front'), disabled: !outlineDetected }
   if (step === 'front' && photoView) {
-    primaryAction = { label: 'Review', onClick: () => goTo('review'), disabled: !ready }
-    secondaryAction = { label: 'Add side', onClick: () => goTo('side') }
+    primaryAction = { label: 'Review', icon: Eye, onClick: () => goTo('review'), disabled: !ready }
+    secondaryAction = { label: 'Add side', icon: Plus, onClick: () => goTo('side') }
   }
-  if (step === 'side' && photoView) primaryAction = { label: 'Review', onClick: () => goTo('review'), disabled: !ready }
-  if (step === 'side' && live && ready) secondaryAction = { label: 'Skip side', onClick: () => goTo('review') }
-  if (step === 'review') primaryAction = { label: last ? 'Finish' : 'Next nail', onClick: saveNail, disabled: !ready || !built }
+  if (step === 'side' && photoView) primaryAction = { label: 'Review', icon: Eye, onClick: () => goTo('review'), disabled: !ready }
+  if (step === 'side' && live && ready) secondaryAction = { label: 'Skip side', icon: SkipForward, onClick: () => goTo('review') }
+  if (step === 'review') primaryAction = { label: last ? 'Finish' : 'Next nail', icon: last ? Check : ArrowRight, onClick: saveNail, disabled: !ready || !built }
 
   const cameraStatus = error
     || (loading ? 'Starting camera…' : cameraOn ? 'Pinch to zoom' : 'Tap the shutter to start')
@@ -369,7 +370,8 @@ export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, o
                 <StatusChip tone={error ? 'error' : 'default'}>{cameraStatus}</StatusChip>
                 {cameraOn && zoom > 1.01 && (
                   <button type="button" onClick={() => setZoom(1)}
-                    className="y2k-glass absolute right-4 top-4 z-10 rounded-full px-3.5 py-2 text-sm font-bold text-navy-500">
+                    className="y2k-glass absolute right-4 top-4 z-10 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-bold text-navy-500">
+                    <ZoomOut aria-hidden className="size-4 shrink-0" />
                     {zoom.toFixed(1)}× · reset
                   </button>
                 )}
@@ -452,15 +454,20 @@ export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, o
             {/* Review waits for the top photo's size, which is set on that step. */}
             {(step === 'front' || step === 'side') && images.top && !outline && (
               <button type="button" onClick={() => goTo('top')}
-                className="text-sm font-semibold text-rose-700 underline underline-offset-2">
+                className="flex items-center gap-1.5 text-sm font-semibold text-rose-700 underline underline-offset-2">
+                <Ruler aria-hidden className="size-4 shrink-0" />
                 Top photo needs a size
               </button>
             )}
             {secondaryAction && (
-              <button type="button" className={secondary} onClick={secondaryAction.onClick}>{secondaryAction.label}</button>
+              <button type="button" className={secondary} onClick={secondaryAction.onClick}>
+                <secondaryAction.icon aria-hidden className="size-4 shrink-0" />
+                {secondaryAction.label}
+              </button>
             )}
             {primaryAction && (
               <button type="button" className={primary} disabled={primaryAction.disabled} onClick={primaryAction.onClick}>
+                <primaryAction.icon aria-hidden className="size-5 shrink-0 text-steel" />
                 <span className="y2k-chrome-label">{primaryAction.label}</span>
               </button>
             )}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { UploadSimple, X } from '@phosphor-icons/react'
 import { useCustomCharms, type CustomCharm } from '../store/customCharms'
 import { charmUses, useDesign } from '../store/designStore'
 import { CHARMS, forgetCharm } from '../three/charms'
@@ -8,6 +7,7 @@ import type { CharmType } from '../types'
 import { CharmIcon } from './CharmIcon'
 import { ConfirmDialog } from './ConfirmDialog'
 import { UploadCharmDialog } from './UploadCharmDialog'
+import { Trash2, Upload, X } from 'lucide-react'
 
 /** How far the pointer must move before a press becomes a drag (px). */
 const DRAG_THRESHOLD = 8
@@ -125,7 +125,7 @@ export function CharmPalette({ onTapAdd, onDragMove, onDrop, onDragCancel }: Pro
               aria-label={`Delete ${c.label}`}
               className="absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white text-navy-500 shadow ring-1 ring-chrome transition hover:text-rose-600"
             >
-              <X aria-hidden weight="bold" className="h-3.5 w-3.5" />
+              <X aria-hidden strokeWidth={3} className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
@@ -136,7 +136,7 @@ export function CharmPalette({ onTapAdd, onDragMove, onDrop, onDragCancel }: Pro
         title="Upload an STL file as a charm"
         className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-baby-400 px-2 py-2 text-xs font-semibold text-navy-600 transition hover:bg-white/60"
       >
-        <UploadSimple aria-hidden className="h-9 w-9 p-1" />
+        <Upload aria-hidden className="h-9 w-9 p-1.5" />
         Upload
       </button>
       <input
@@ -170,6 +170,7 @@ function DeleteCharmDialog({ charm, onClose }: { charm: CustomCharm | null; onCl
           : undefined
       }
       confirmLabel="Delete"
+      confirmIcon={Trash2}
       onConfirm={async () => {
         if (!charm) return
         onClose()
