@@ -84,7 +84,7 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
             </span>
           </h1>
           <p className="mt-1.5 font-pixel text-xl text-navy-500 tabular-nums">
-            {sets.length === 0 ? 'Press-ons, designed by you' : `Your sets · ${sets.length}`}
+            {sets.length === 0 ? 'fix all your problems with a fresh set' : `Your sets · ${sets.length}`}
           </p>
         </div>
         {sets.length > 0 && (

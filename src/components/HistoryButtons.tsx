@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Redo2, Undo2 } from 'lucide-react'
 import { useUndoShortcuts } from '../hooks/useUndoShortcuts'
 import { useDesign } from '../store/designStore'
 
@@ -7,16 +8,6 @@ const MOD = IS_MAC ? '⌘' : 'Ctrl+'
 
 const button =
   'grid min-h-11 min-w-11 place-items-center rounded-full text-navy-500 transition hover:bg-white/70 disabled:opacity-35 disabled:hover:bg-transparent'
-
-function Arrow({ flip }: { flip?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className={`h-5 w-5 ${flip ? '-scale-x-100' : ''}`} fill="none" stroke="currentColor"
-      strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M9 14 4 9l5-5" />
-      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-    </svg>
-  )
-}
 
 /**
  * Undo and redo for the open set, shared by the hands screen and the editor. Also listens
@@ -45,11 +36,11 @@ export function HistoryButtons() {
     <div className="flex items-center">
       <button type="button" onClick={undo} disabled={!canUndo} className={button}
         aria-label="Undo" title={`Undo (${MOD}Z)`}>
-        <Arrow />
+        <Undo2 aria-hidden className="size-5" strokeWidth={2.2} />
       </button>
       <button type="button" onClick={redo} disabled={!canRedo} className={button}
         aria-label="Redo" title={`Redo (${IS_MAC ? '⇧⌘Z' : 'Ctrl+Y'})`}>
-        <Arrow flip />
+        <Redo2 aria-hidden className="size-5" strokeWidth={2.2} />
       </button>
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-6 z-40 flex justify-center">
         {toast && (
