@@ -277,22 +277,28 @@ export function NailEditor({ finger, nail }: Props) {
   return (
     // Long-pressing anywhere while designing never selects text or opens the iOS copy menu.
     <div className="no-touch-callout flex h-full flex-col">
-      <header className="flex flex-wrap items-center gap-3 px-4 pt-5 sm:px-6 sm:pt-6">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={backToHands}
-            title="Back to hands"
-            aria-label="Back to hands"
-            className="rounded-xl p-1 transition hover:bg-white/70 motion-safe:hover:scale-105"
-          >
-            <HandsMiniIcon active={finger} decorative className="h-9 w-auto" />
-          </button>
-          <h1 className="font-display text-4xl font-bold capitalize tracking-wide">
-            <span className="y2k-chrome-text" data-text={info.label}>
-              {info.label}
+      <header className="flex flex-wrap items-center gap-3 px-4 pt-5 sm:px-8 sm:pt-7">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+          <p className="flex shrink-0 items-center gap-2 font-display text-3xl leading-none font-bold tracking-wide sm:text-5xl">
+            <span className="y2k-chrome-text" data-text="Cured">
+              Cured
             </span>
-          </h1>
+            <span className="sparkle text-base sm:text-xl" aria-hidden>
+              ✦
+            </span>
+          </p>
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={backToHands}
+              title="Back to hands"
+              aria-label="Back to hands"
+              className="grid min-h-11 min-w-11 place-items-center rounded-xl p-1 transition hover:bg-white/70 motion-safe:hover:scale-105"
+            >
+              <HandsMiniIcon active={finger} decorative className="h-8 w-auto" />
+            </button>
+            <h1 className="truncate font-pixel text-xl leading-none text-navy-700 capitalize">{info.label}</h1>
+          </div>
         </div>
         <div className="ml-auto flex items-center gap-1 text-sm">
           <HistoryButtons />

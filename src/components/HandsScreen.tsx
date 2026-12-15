@@ -6,6 +6,7 @@ import { exportStl, type ExportMode } from '../three/exportStl'
 import type { NailBase } from '../three/loadNail'
 import type { SaveResult } from '../platform'
 import type { FingerId, Hand } from '../types'
+import { Check, ChevronDown, Copy, Download, Eraser, X } from 'lucide-react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HistoryButtons } from './HistoryButtons'
 import { FlipToggle } from './FlipToggle'
@@ -165,87 +166,82 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
 
   // ---------------------------------------------------------------------------
 
-  const quietButton = 'rounded-full px-3 py-2.5 text-sm text-navy-500 transition hover:bg-white/70 sm:px-4 sm:py-3'
+  /** The download button, with its format menu for multi-colour sets. Disabled while copying. */
+  const downloadButton = (compact: boolean) => (
+    <div className="flex">
+      <button
+        type="button"
+        onClick={() => onExport(multiColor ? 'by-color' : 'single')}
+        // Busy uses aria-disabled, not disabled, so keyboard focus isn't dropped mid-export.
+        disabled={!nail || copy !== null}
+        aria-disabled={busy || undefined}
+        className={`y2k-gloss flex min-h-11 flex-1 items-center justify-center gap-2 px-4 font-display text-sm font-semibold whitespace-nowrap disabled:opacity-50 aria-disabled:opacity-50 sm:min-h-12 sm:px-6 sm:text-base ${
+          withMenu ? 'rounded-l-full pr-3 sm:pr-4' : 'rounded-full'
+        }`}
+      >
+        <Download aria-hidden className="size-[18px] shrink-0 text-steel" />
+        <span className="y2k-chrome-label">
+          {busy ? 'Preparing…' : pendingSave ? 'Save file' : compact ? 'Download' : multiColor ? 'Download set (.zip)' : 'Download set'}
+        </span>
+      </button>
+      {withMenu && <DownloadMenu disabled={!nail || copy !== null} busy={busy} up={compact} onPick={onExport} />}
+    </div>
+  )
+
+  const progress = (
+    <div className="flex items-center gap-2.5 px-1">
+      <div aria-hidden className="flex min-w-0 flex-1 gap-[3px]">
+        {fingers.map((f, i) => (
+          <span key={f.id} className={`h-1.5 flex-1 rounded-full ${i < decorated ? 'bg-baby-500' : 'bg-navy-500/20'}`} />
+        ))}
+      </div>
+      <span className="shrink-0 font-pixel text-xl leading-none text-navy-600 tabular-nums">
+        {decorated}/{fingers.length} {fingers.length === 1 ? 'nail' : 'nails'}
+      </span>
+    </div>
+  )
+
+  const dockButton =
+    'flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-navy-500 transition hover:bg-white/80 disabled:opacity-35 disabled:hover:bg-transparent sm:min-h-12 sm:px-5 sm:text-[15px]'
+  const divider = <span aria-hidden className="mx-1 h-7 w-px shrink-0 bg-chrome" />
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-start justify-between gap-4 px-4 pt-5 sm:px-6 sm:pt-6">
+    <div className="relative flex h-full flex-col">
+      <header className="flex items-end justify-between gap-4 px-4 pt-5 sm:px-8 sm:pt-7">
         <div className="min-w-0">
-          <button
-            type="button"
-            onClick={backToSets}
-            className="-ml-2 mb-1 rounded-full px-2 py-1 font-pixel text-xl leading-none text-navy-500 transition hover:bg-white/70"
-          >
-            ‹ Your sets
-          </button>
-          <h1 className="flex min-w-0 items-center gap-2 font-display text-2xl leading-tight font-bold tracking-wide sm:text-5xl sm:leading-none">
-            <span className="y2k-chrome-text" data-text={setName}>
-              {setName}
+          <p className="flex items-center gap-2 font-display text-3xl leading-none font-bold tracking-wide sm:text-5xl">
+            <span className="y2k-chrome-text" data-text="Cured">
+              Cured
             </span>
-            <span className="sparkle text-xl" aria-hidden>
+            <span className="sparkle text-base sm:text-xl" aria-hidden>
               ✦
             </span>
-          </h1>
-          <p className="mt-1.5 font-pixel text-xl text-navy-500 tabular-nums">{decorated}/{fingers.length} {fingers.length === 1 ? 'nail' : 'nails'} done</p>
+          </p>
+          <nav aria-label="Breadcrumb" className="mt-2.5 flex min-w-0 items-center gap-2 font-pixel text-xl leading-none text-navy-500 sm:mt-3">
+            <button
+              type="button"
+              onClick={backToSets}
+              className="-my-3 shrink-0 py-3 text-navy-600 underline underline-offset-4 transition hover:text-navy-700"
+            >
+              Your sets
+            </button>
+            <span aria-hidden>/</span>
+            <h1 aria-current="page" className="min-w-0 truncate text-navy-700">
+              {setName}
+            </h1>
+          </nav>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          {copy ? (
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={() => setCopy(null)} className={quietButton}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={openCopyConfirm}
-                disabled={!copy.source || copy.targets.length === 0}
-                className="y2k-gloss rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base"
-              >
-                <span className="y2k-chrome-label">
-                  {copy.targets.length > 0 ? `Copy to ${nailCount(copy.targets.length)}` : 'Copy'}
-                </span>
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-end gap-1">
-              <HistoryButtons />
-              {totalCharms > 0 && (
-                <>
-                  <button type="button" onClick={() => setConfirmReset(true)} className={quietButton}>
-                    Reset
-                  </button>
-                  {/* A one-nail set has nowhere to copy a design to. */}
-                  {!only && (
-                    <button type="button" onClick={() => startCopy(null)} className={quietButton}>
-                      Copy design
-                    </button>
-                  )}
-                </>
-              )}
-              <div className="flex">
-                <button
-                  type="button"
-                  onClick={() => onExport(multiColor ? 'by-color' : 'single')}
-                  // Busy uses aria-disabled, not disabled, so keyboard focus isn't dropped mid-export.
-                  disabled={!nail}
-                  aria-disabled={busy || undefined}
-                  className={`y2k-gloss px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap disabled:opacity-50 aria-disabled:opacity-50 sm:px-6 sm:py-3 sm:text-base ${
-                    withMenu ? 'rounded-l-full pr-3 sm:pr-4' : 'rounded-full'
-                  }`}
-                >
-                  <span className="y2k-chrome-label">
-                    {busy ? 'Preparing…' : pendingSave ? 'Save file' : multiColor ? 'Download set (.zip)' : 'Download set'}
-                  </span>
-                </button>
-                {withMenu && <DownloadMenu disabled={!nail} busy={busy} onPick={onExport} />}
-              </div>
-            </div>
-          )}
-          {error && <p className="max-w-xs text-right text-sm text-rose-600">{error}</p>}
+        <div className="hidden shrink-0 flex-col gap-2.5 sm:flex">
+          {progress}
+          {downloadButton(false)}
         </div>
       </header>
+      <div className="px-4 pt-4 sm:hidden">{progress}</div>
+      {error && <p className="px-4 pt-2 text-right text-sm text-rose-600 sm:px-8">{error}</p>}
 
       {copy ? (
-        <p role="status" className="mt-6 text-center font-pixel text-xl text-navy-600">
+        // On wider screens the step is spelled out in the dock instead.
+        <p role="status" className="mt-6 text-center font-pixel text-xl text-navy-600 sm:hidden">
           {copyStep}
         </p>
       ) : (
@@ -269,6 +265,67 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
           copy={copy ?? undefined}
           hint={copy ? undefined : [only ? 'Tap your nail' : 'Tap a nail', 'to design']}
         />
+      </div>
+
+      {/* Everything that changes the set, in one dock within thumb reach. */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-4 sm:pb-7">
+        <div className="y2k-glass pointer-events-auto flex w-full items-center gap-0.5 rounded-full p-1.5 sm:w-auto sm:gap-1">
+          {copy ? (
+            <>
+              <button type="button" onClick={() => setCopy(null)} className={dockButton}>
+                <X aria-hidden className="size-5" />
+                Cancel
+              </button>
+              <span className="hidden sm:contents">{divider}</span>
+              <p role="status" className="hidden items-center gap-2.5 px-3 font-pixel text-xl leading-none whitespace-nowrap text-navy-700 sm:flex">
+                <span className="rounded-full bg-baby-100 px-2.5 py-1 font-sans text-xs font-bold text-navy-600">
+                  Step {copy.source ? 2 : 1} of 2
+                </span>
+                {copyStep}
+              </p>
+              <button
+                type="button"
+                onClick={openCopyConfirm}
+                disabled={!copy.source || copy.targets.length === 0}
+                className="y2k-gloss ml-auto flex min-h-11 items-center gap-2 rounded-full px-5 font-display text-sm font-semibold whitespace-nowrap disabled:opacity-50 sm:ml-0 sm:min-h-12 sm:px-6 sm:text-base"
+              >
+                <Check aria-hidden className="size-[18px] text-steel" />
+                <span className="y2k-chrome-label">
+                  {copy.targets.length > 0 ? `Copy to ${nailCount(copy.targets.length)}` : 'Copy'}
+                </span>
+              </button>
+            </>
+          ) : (
+            <>
+              <HistoryButtons />
+              {divider}
+              {/* A one-nail set has nowhere to copy a design to. */}
+              {!only && (
+                <button
+                  type="button"
+                  onClick={() => startCopy(null)}
+                  disabled={totalCharms === 0}
+                  aria-label="Copy design"
+                  className={dockButton}
+                >
+                  <Copy aria-hidden className="size-5" />
+                  <span className="hidden sm:inline">Copy design</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                disabled={totalCharms === 0}
+                aria-label="Reset all nails"
+                className={`${dockButton} text-rose-800`}
+              >
+                <Eraser aria-hidden className="size-5" />
+                <span className="hidden sm:inline">Reset</span>
+              </button>
+              <div className="ml-auto sm:hidden">{downloadButton(true)}</div>
+            </>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
@@ -317,13 +374,16 @@ const DOWNLOADS: { mode: ExportMode; label: string; detail: string }[] = [
   { mode: 'single', label: 'Single STL', detail: 'Every colour in one file' },
 ]
 
-/** The ▾ half of the download button: pick the zip or one combined STL. */
+/** The chevron half of the download button: pick the zip or one combined STL. */
 function DownloadMenu({
   disabled,
   busy,
+  up = false,
   onPick,
 }: {
   disabled: boolean
+  /** Open the menu above the button (it sits in the bottom dock on phones). */
+  up?: boolean
   /** An export is running: the toggle stays focusable but does nothing. */
   busy: boolean
   onPick: (mode: ExportMode) => void
@@ -331,7 +391,7 @@ function DownloadMenu({
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
-  /** Close and hand keyboard focus back to the ▾ button. */
+  /** Close and hand keyboard focus back to the chevron button. */
   const shut = () => {
     setOpen(false)
     toggleRef.current?.focus()
@@ -370,12 +430,10 @@ function DownloadMenu({
         onClick={() => !busy && setOpen((o) => !o)}
         className="y2k-gloss -ml-px flex h-full items-center rounded-r-full border-l-baby-400/60 pr-3.5 pl-2.5 disabled:opacity-50 aria-disabled:opacity-50 sm:pr-4 sm:pl-3"
       >
-        <span aria-hidden className="y2k-chrome-label text-xs">
-          ▾
-        </span>
+        <ChevronDown aria-hidden className="size-4 text-steel" />
       </button>
       {open && (
-        <div role="menu" className="y2k-glass absolute top-full right-0 z-30 mt-2 w-56 rounded-2xl p-1.5 shadow-xl">
+        <div role="menu" className={`y2k-glass absolute right-0 z-30 w-56 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} rounded-2xl p-1.5 shadow-xl`}>
           {DOWNLOADS.map((d) => (
             <button
               key={d.mode}
