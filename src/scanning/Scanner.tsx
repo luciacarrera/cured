@@ -25,6 +25,13 @@ const stepLabels: Record<Step, string> = { top: 'Top', front: 'Front', side: 'Si
  */
 let keepCameraOn = false
 
+/**
+ * Phones and iPads use the back camera, which shows the scene the right way
+ * round, so the preview starts unmirrored there. A computer's webcam faces the
+ * person, so it starts mirrored like a mirror would.
+ */
+const MIRROR_BY_DEFAULT = !window.matchMedia('(pointer: coarse)').matches
+
 const primary =
   'y2k-gloss flex min-h-14 items-center justify-center gap-2 rounded-full px-6 font-display text-lg font-semibold transition disabled:opacity-50'
 
@@ -50,7 +57,7 @@ export default function Scanner({ finger, fingers, scanned, onRedo, onUseScan, o
 
   const [step, setStep] = useState<Step>('top')
   const [cameraOn, setCameraOn] = useState(false)
-  const [mirrored, setMirrored] = useState(true)
+  const [mirrored, setMirrored] = useState(MIRROR_BY_DEFAULT)
   const [zoom, setZoom] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
