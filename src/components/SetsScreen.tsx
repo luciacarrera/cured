@@ -10,6 +10,7 @@ import type { SaveResult } from '../platform'
 import { ConfirmDialog } from './ConfirmDialog'
 import { SetNameDialog } from './SetNameDialog'
 import { SetThumbnail } from './SetThumbnail'
+import { CopyPlus, Download, Ellipsis, FileArchive, FolderOpen, Pencil, Plus, Trash2, type LucideIcon } from 'lucide-react'
 
 const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 function edited(ts: number) {
@@ -91,9 +92,10 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="y2k-gloss rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap sm:px-6 sm:py-3 sm:text-base"
+            className="y2k-gloss flex items-center gap-2 rounded-full px-4 py-2.5 font-display text-sm font-semibold whitespace-nowrap sm:px-6 sm:py-3 sm:text-base"
           >
-            <span className="y2k-chrome-label">+ New set</span>
+            <Plus aria-hidden className="size-4 shrink-0 text-steel" />
+            <span className="y2k-chrome-label">New set</span>
           </button>
         )}
       </header>
@@ -118,8 +120,9 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
                 setError(`Couldn't download “${name}”. ${(e as Error).message}`)
               }
             }}
-            className="y2k-gloss rounded-full px-4 py-2 font-display text-sm font-semibold"
+            className="y2k-gloss flex items-center gap-2 rounded-full px-4 py-2 font-display text-sm font-semibold"
           >
+            <Download aria-hidden className="size-4 shrink-0 text-steel" />
             <span className="y2k-chrome-label">Save file</span>
           </button>
         </div>
@@ -180,6 +183,7 @@ export function SetsScreen({ nail }: { nail: NailBase | null }) {
         title="Delete set?"
         message={deleteMessage(deleting)}
         confirmLabel="Delete"
+        confirmIcon={Trash2}
         onConfirm={() => {
           if (deleting) deleteSet(deleting.id)
           setDeleting(null)
@@ -206,9 +210,10 @@ function EmptyState({ onCreate }: { onCreate: () => void }) {
         <button
           type="button"
           onClick={onCreate}
-          className="y2k-gloss mt-5 rounded-full px-7 py-3 font-display text-base font-semibold"
+          className="y2k-gloss mt-5 inline-flex items-center gap-2 rounded-full px-7 py-3 font-display text-base font-semibold"
         >
-          <span className="y2k-chrome-label">+ New set</span>
+          <Plus aria-hidden className="size-5 shrink-0 text-steel" />
+          <span className="y2k-chrome-label">New set</span>
         </button>
         <img
           src={HAND_ART.url}
@@ -231,7 +236,7 @@ function NewSetTile({ onClick }: { onClick: () => void }) {
         aria-hidden
         className="y2k-gloss grid size-14 place-items-center rounded-full font-display text-3xl leading-none transition motion-safe:group-hover:scale-110"
       >
-        <span className="y2k-chrome-label -mt-0.5">+</span>
+        <Plus className="size-7 text-steel" strokeWidth={2.5} />
       </span>
       <span className="font-display text-lg font-semibold text-navy-700">New set</span>
       <span className="font-pixel text-lg leading-none">All ten or just one</span>
@@ -259,12 +264,14 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
     ? [
         {
           label: downloading === 'by-color' ? 'Preparing…' : 'Download by colour (.zip)',
+          icon: FileArchive,
           onSelect: () => onDownload('by-color'),
           disabled: !canDownload,
           hint,
         },
         {
           label: downloading === 'single' ? 'Preparing…' : 'Download single STL',
+          icon: Download,
           onSelect: () => onDownload('single'),
           disabled: !canDownload,
           hint,
@@ -273,6 +280,7 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
     : [
         {
           label: downloading ? 'Preparing…' : 'Download STL',
+          icon: Download,
           onSelect: () => onDownload('single'),
           disabled: !canDownload,
           hint,
@@ -302,11 +310,11 @@ function SetCard({ set, nail, onOpen, onRename, onDuplicate, onDownload, downloa
       <CardMenu
         name={set.name}
         items={[
-          { label: 'Open', onSelect: onOpen },
-          { label: 'Rename', onSelect: onRename },
-          { label: 'Duplicate', onSelect: onDuplicate },
+          { label: 'Open', icon: FolderOpen, onSelect: onOpen },
+          { label: 'Rename', icon: Pencil, onSelect: onRename },
+          { label: 'Duplicate', icon: CopyPlus, onSelect: onDuplicate },
           ...downloads,
-          { label: 'Delete', onSelect: onDelete, danger: true, divider: true },
+          { label: 'Delete', icon: Trash2, onSelect: onDelete, danger: true, divider: true },
         ]}
       />
     </article>
@@ -334,6 +342,7 @@ function Progress({ done, total }: { done: number; total: number }) {
 
 interface MenuItem {
   label: string
+  icon: LucideIcon
   onSelect: () => void
   danger?: boolean
   disabled?: boolean
@@ -371,9 +380,7 @@ function CardMenu({ name, items }: { name: string; items: MenuItem[] }) {
         onClick={() => setOpen((o) => !o)}
         className="grid size-10 place-items-center rounded-full text-xl leading-none text-navy-500 transition hover:bg-white/80"
       >
-        <span aria-hidden className="-mt-2">
-          …
-        </span>
+        <Ellipsis aria-hidden className="size-5" />
       </button>
       {open && (
         <div
@@ -392,10 +399,11 @@ function CardMenu({ name, items }: { name: string; items: MenuItem[] }) {
                   setOpen(false)
                   it.onSelect()
                 }}
-                className={`block w-full rounded-xl px-3 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-45 ${
                   it.danger ? 'text-rose-600 enabled:hover:bg-rose-50' : 'text-navy-700 enabled:hover:bg-baby-50'
                 }`}
               >
+                <it.icon aria-hidden className="size-4 shrink-0" />
                 {it.label}
               </button>
             </div>

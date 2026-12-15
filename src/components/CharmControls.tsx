@@ -4,6 +4,7 @@ import { CHARM_SCALE_MAX, CHARM_SCALE_MIN, clampCharmScale, wrapSpin } from '../
 import { charmLimits } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
 import { ResinMenu } from './ResinPicker'
+import { Minus, Plus, Trash2 } from 'lucide-react'
 
 const HAS_TOUCH = window.matchMedia('(any-pointer: coarse)').matches
 
@@ -80,8 +81,9 @@ export function CharmControls({ finger, charm }: { finger: FingerId; charm: Plac
       <button
         type="button"
         onClick={() => removeCharm(finger, charm.id)}
-        className="min-h-11 self-start rounded-full border border-rose-300 px-4 py-2 text-rose-600 transition hover:bg-rose-50"
+        className="flex min-h-11 items-center gap-2 self-start rounded-full border border-rose-300 px-4 py-2 text-rose-600 transition hover:bg-rose-50"
       >
+        <Trash2 aria-hidden className="size-4 shrink-0" />
         Remove
       </button>
     </div>
@@ -112,7 +114,7 @@ function Slider({ label, value, display, min, max, step, onChange, onStep }: Sli
       aria-label={`${dir < 0 ? 'Decrease' : 'Increase'} ${label.toLowerCase()}`}
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-navy-600 transition hover:bg-baby-100"
     >
-      <span aria-hidden>{dir < 0 ? '−' : '+'}</span>
+      {dir < 0 ? <Minus aria-hidden className="size-5" /> : <Plus aria-hidden className="size-5" />}
     </button>
   )
   return (

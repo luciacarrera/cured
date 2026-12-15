@@ -1,5 +1,6 @@
 import type { FingerInfo } from '../data/fingers'
 import { HAND_ART } from '../data/handArt'
+import { Paintbrush, RotateCcw } from 'lucide-react'
 
 interface Props {
   /** The set's nails, in scan order: all ten, or just one. */
@@ -30,16 +31,18 @@ export function ScanComplete({ fingers, onRedoLast, onDone }: Props) {
           <button
             type="button"
             onClick={onRedoLast}
-            className="rounded-full border border-chrome bg-white/60 px-5 py-3 font-display text-sm font-medium text-navy-500 transition hover:bg-white"
+            className="inline-flex items-center gap-2 rounded-full border border-chrome bg-white/60 px-5 py-3 font-display text-sm font-medium text-navy-500 transition hover:bg-white"
           >
+            <RotateCcw aria-hidden className="size-4 shrink-0" />
             Redo {last.label.toLowerCase()}
           </button>
           <button
             type="button"
             autoFocus
             onClick={onDone}
-            className="y2k-gloss rounded-full px-7 py-3 font-display text-base font-semibold"
+            className="y2k-gloss inline-flex items-center gap-2 rounded-full px-7 py-3 font-display text-base font-semibold"
           >
+            <Paintbrush aria-hidden className="size-5 shrink-0 text-steel" />
             <span className="y2k-chrome-label">Start designing</span>
           </button>
         </div>

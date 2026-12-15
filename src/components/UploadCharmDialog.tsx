@@ -2,7 +2,6 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { ArrowClockwise, FlipVertical } from '@phosphor-icons/react'
 import { newCustomCharmType, useCustomCharms } from '../store/customCharms'
 import { useDesign } from '../store/designStore'
 import { CHARM_PINK } from '../three/charms'
@@ -10,6 +9,7 @@ import { CharmFileError, MAX_FILE_BYTES, charmThumbnail, reduceStl, turnCharm, s
 import { resinMaterial } from '../three/resinMaterial'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StudioLighting } from './CharmLook'
+import { FlipVertical2, Plus, RotateCw } from 'lucide-react'
 
 /** On-screen size of the preview (px). */
 const PREVIEW = 176
@@ -105,6 +105,7 @@ export function UploadCharmDialog({ file, onClose }: Props) {
       tone="default"
       closeOnBackdrop={false}
       confirmLabel="Add charm"
+      confirmIcon={Plus}
       onConfirm={use}
       onCancel={onClose}
     >
@@ -130,7 +131,7 @@ export function UploadCharmDialog({ file, onClose }: Props) {
               onClick={() => setStep({ ...step, positions: turnCharm(step.positions, 2) })}
               className="flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-navy-600 transition hover:bg-baby-100"
             >
-              <FlipVertical aria-hidden className="h-5 w-5" />
+              <FlipVertical2 aria-hidden className="h-5 w-5" />
               Turn over
             </button>
             <button
@@ -138,7 +139,7 @@ export function UploadCharmDialog({ file, onClose }: Props) {
               onClick={() => setStep({ ...step, positions: turnCharm(step.positions, 1) })}
               className="flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-navy-600 transition hover:bg-baby-100"
             >
-              <ArrowClockwise aria-hidden className="h-5 w-5" />
+              <RotateCw aria-hidden className="h-5 w-5" />
               Quarter turn
             </button>
           </div>

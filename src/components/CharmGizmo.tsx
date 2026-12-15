@@ -6,6 +6,7 @@ import { charmGeometry, clampCharmScale, wrapSpin } from '../three/charms'
 import { hiddenFromCamera } from '../three/occlusion'
 import { charmBox, charmLimits } from '../three/viewRegistry'
 import type { FingerId, PlacedCharm } from '../types'
+import { RotateCw } from 'lucide-react'
 
 /** Space (px) between the charm and its box, and the smallest the box gets. */
 const PAD = 6
@@ -180,10 +181,7 @@ export function CharmBox({ finger }: { finger: FingerId }) {
         style={{ top: 'calc(100% + 1.5rem)' }}
       >
         <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-baby-500 bg-white text-baby-600 shadow">
-          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M20 12a8 8 0 1 1-2.3-5.7" />
-            <path d="M20 4v4h-4" />
-          </svg>
+          <RotateCw aria-hidden className="h-4 w-4" strokeWidth={2.5} />
         </span>
       </div>
       {CORNERS.map(({ at, cursor }) => (

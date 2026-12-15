@@ -6,7 +6,7 @@ import { exportStl, type ExportMode } from '../three/exportStl'
 import type { NailBase } from '../three/loadNail'
 import type { SaveResult } from '../platform'
 import type { FingerId, Hand } from '../types'
-import { Check, ChevronDown, Copy, Download, Eraser, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Download, Eraser, File, FileArchive, Plus, Replace, X, type LucideIcon } from 'lucide-react'
 import { ConfirmDialog } from './ConfirmDialog'
 import { HistoryButtons } from './HistoryButtons'
 import { FlipToggle } from './FlipToggle'
@@ -221,8 +221,9 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
             <button
               type="button"
               onClick={backToSets}
-              className="-my-3 shrink-0 py-3 text-navy-600 underline underline-offset-4 transition hover:text-navy-700"
+              className="-my-3 flex shrink-0 items-center gap-1 py-3 text-navy-600 underline underline-offset-4 transition hover:text-navy-700"
             >
+              <ArrowLeft aria-hidden className="size-4 shrink-0" />
               Your sets
             </button>
             <span aria-hidden>/</span>
@@ -333,6 +334,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
         title="Reset all nails?"
         message={`This removes ${totalCharms === 1 ? 'the 1 charm' : `all ${totalCharms} charms`}${only ? ' from your nail' : ' from all ten nails'}.`}
         confirmLabel="Reset"
+        confirmIcon={Eraser}
         onConfirm={() => {
           clearAll()
           setConfirmReset(false)
@@ -346,7 +348,9 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
         message={occupied > 0 ? `${occupied === 1 ? '1 nail already has' : `${occupied} nails already have`} charms.` : undefined}
         tone={occupied > 0 ? 'danger' : 'default'}
         confirmLabel={occupied > 0 ? 'Replace' : 'Copy'}
+        confirmIcon={occupied > 0 ? Replace : Copy}
         secondaryLabel={occupied > 0 ? 'Add' : undefined}
+        secondaryIcon={Plus}
         onSecondary={() => finishCopy('add')}
         onConfirm={() => finishCopy('replace')}
         onCancel={() => setConfirmCopy(false)}
@@ -360,6 +364,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
         message={handFrom ? handMessage(handFrom) : undefined}
         tone={handFrom && handOverwrites(handFrom) > 0 ? 'danger' : 'default'}
         confirmLabel="Copy"
+        confirmIcon={Copy}
         onConfirm={finishHandCopy}
         onCancel={() => setHandFrom(null)}
       >
@@ -369,9 +374,9 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
   )
 }
 
-const DOWNLOADS: { mode: ExportMode; label: string; detail: string }[] = [
-  { mode: 'by-color', label: 'By colour (.zip)', detail: 'One STL per resin' },
-  { mode: 'single', label: 'Single STL', detail: 'Every colour in one file' },
+const DOWNLOADS: { mode: ExportMode; label: string; detail: string; icon: LucideIcon }[] = [
+  { mode: 'by-color', label: 'By colour (.zip)', detail: 'One STL per resin', icon: FileArchive },
+  { mode: 'single', label: 'Single STL', detail: 'Every colour in one file', icon: File },
 ]
 
 /** The chevron half of the download button: pick the zip or one combined STL. */
@@ -443,10 +448,13 @@ function DownloadMenu({
                 shut()
                 onPick(d.mode)
               }}
-              className="block w-full rounded-xl px-3 py-2 text-left transition hover:bg-baby-50"
+              className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-baby-50"
             >
-              <span className="block font-display text-sm font-semibold text-navy-700">{d.label}</span>
-              <span className="block text-xs text-navy-500">{d.detail}</span>
+              <d.icon aria-hidden className="mt-0.5 size-4 shrink-0 text-navy-600" />
+              <span>
+                <span className="block font-display text-sm font-semibold text-navy-700">{d.label}</span>
+                <span className="block text-xs text-navy-500">{d.detail}</span>
+              </span>
             </button>
           ))}
         </div>

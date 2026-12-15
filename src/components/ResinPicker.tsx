@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { RESIN_COLORS, resin, swatchBackground, type ResinPreset } from '../data/resinColors'
 import type { ResinColor } from '../types'
+import { ChevronDown } from 'lucide-react'
 
 /** A round resin swatch. */
 export function ResinSwatch({ color, className = 'size-8' }: { color: ResinPreset; className?: string }) {
@@ -135,9 +136,7 @@ export function ResinMenu({
       >
         <ResinSwatch color={current} className="size-6" />
         <span className="font-display font-semibold text-navy-700">{current.label}</span>
-        <span aria-hidden className="text-xs text-navy-500">
-          ▾
-        </span>
+        <ChevronDown aria-hidden className="size-3.5 text-navy-500" />
       </button>
       {open &&
         createPortal(

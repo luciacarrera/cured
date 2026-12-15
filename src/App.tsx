@@ -11,6 +11,7 @@ import { useDesign } from './store/designStore'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { useNail } from './three/loadNail'
 import { fingerInfo, setFingers } from './data/fingers'
+import { Camera, Check, LogOut } from 'lucide-react'
 
 const Scanner = lazy(() => import('./scanning/Scanner'))
 
@@ -71,7 +72,9 @@ export default function App() {
               ? "Nothing's scanned yet, so this set won't be kept."
               : `Your ${scanned} scanned nail${scanned === 1 ? '' : 's'} will be saved. Open the set to finish scanning.`}
             confirmLabel="Quit"
+            confirmIcon={LogOut}
             cancelLabel="Keep scanning"
+            cancelIcon={Camera}
             onConfirm={() => {
               setQuitting(false)
               cancelScan()
@@ -99,9 +102,7 @@ export default function App() {
           className="y2k-glass pointer-events-none fixed top-[42%] left-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-full py-3.5 pr-6 pl-4 shadow-[0_10px_30px_rgb(58_154_217/0.35)]"
         >
           <span className="grid size-9 place-items-center rounded-full bg-baby-500 text-white" aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 12l5 5 9-10" />
-            </svg>
+            <Check className="size-5" strokeWidth={3} />
           </span>
           <span className="font-display text-xl font-semibold whitespace-nowrap text-navy-700">{saved} saved</span>
         </div>

@@ -14,6 +14,7 @@ import {
   ARCH_COLOR, ControlBar, Icon, LENGTH_COLOR, WIDTH_COLOR, IconButton, NumbersCard, PanelSection, SlideOver, StatusChip, pill,
   type NumberRow, type ScanUnit,
 } from './scanUi'
+import { Camera, Check, Eraser, Paintbrush, Play, Pointer, RefreshCw, RotateCcw, Ruler, WandSparkles } from 'lucide-react'
 
 export type View = 'top' | 'front' | 'side'
 
@@ -732,13 +733,14 @@ export default function ScanView({
           {view === 'top' ? (
             <PanelSection title="Selection">
               <div className="grid grid-cols-3 gap-1.5">
-                {([['auto', 'Auto'], ['add', 'Add'], ['erase', 'Erase']] as const).map(([value, label]) => (
+                {([['auto', 'Auto', WandSparkles], ['add', 'Add', Paintbrush], ['erase', 'Erase', Eraser]] as const).map(([value, label, ToolIcon]) => (
                   <button key={value} type="button" disabled={busy} aria-pressed={tool === value}
                     onClick={() => {
                       setTool(value)
                       setShow(true)
                     }}
-                    className={tool === value ? 'y2k-gloss min-h-11 rounded-full text-sm font-semibold' : pill}>
+                    className={tool === value ? 'y2k-gloss inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full text-sm font-semibold' : pill}>
+                    <ToolIcon aria-hidden className={`size-4 shrink-0 ${tool === value ? 'text-steel' : ''}`} />
                     {tool === value ? <span className="y2k-chrome-label">{label}</span> : label}
                   </button>
                 ))}
@@ -755,7 +757,7 @@ export default function ScanView({
                 <IconButton label="Undo" className="size-11" disabled={!history.length || busy} onClick={undo}>
                   <Icon name="undo" className="size-5" />
                 </IconButton>
-                <button type="button" className={pill} disabled={busy} onClick={reset}>Reset</button>
+                <button type="button" className={pill} disabled={busy} onClick={reset}><RotateCcw aria-hidden className="size-4 shrink-0" />Reset</button>
                 <label className="ml-auto flex items-center gap-2 text-sm text-navy-500">
                   <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)}
                     className="size-4.5 accent-baby-500" />
@@ -766,7 +768,7 @@ export default function ScanView({
           ) : (
             <PanelSection title="Curve">
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={pill} disabled={busy} onClick={reset}>Reset</button>
+                <button type="button" className={pill} disabled={busy} onClick={reset}><RotateCcw aria-hidden className="size-4 shrink-0" />Reset</button>
                 <label className="ml-auto flex items-center gap-2 text-sm text-navy-500">
                   <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)}
                     className="size-4.5 accent-baby-500" />
@@ -802,14 +804,14 @@ export default function ScanView({
               </span>
             </label>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className={pill} onClick={tapReference}>Tap a reference</button>
+              <button type="button" className={pill} onClick={tapReference}><Pointer aria-hidden className="size-4 shrink-0" />Tap a reference</button>
               {view === 'top' && (scaleMethod !== 'ai' || rejectedEstimate || virtualError) && !virtualBusy && (
                 <button type="button" className={pill} disabled={!mask} onClick={() => {
                   setScaleMethod('ai')
                   setKnownWidth('')
                   setAppliedCandidate(undefined)
                   setVirtualRetry(value => value + 1)
-                }}>Estimate again</button>
+                }}><RefreshCw aria-hidden className="size-4 shrink-0" />Estimate again</button>
               )}
             </div>
             {(tool === 'calibrate' || refPoints.length > 0) && (
@@ -897,7 +899,7 @@ export default function ScanView({
                         aria-label="Camera focal length in photo pixels" placeholder="Focal length (px)"
                         onChange={event => setCandidateFocal(event.target.value)} />}
                       <button type="button" className={pill} disabled={candidateBusy || !candidateFile || virtualBusy}
-                        onClick={() => void compareCandidate()}>{candidateBusy ? 'Running comparison…' : 'Run comparison'}</button>
+                        onClick={() => void compareCandidate()}><Play aria-hidden className="size-4 shrink-0" />{candidateBusy ? 'Running comparison…' : 'Run comparison'}</button>
                     </div>
                     {candidateError && <p role="status" className="mt-2">{candidateError}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -926,7 +928,7 @@ export default function ScanView({
                           onClick={() => {
                             setAppliedCandidate(model === 'automatic' ? undefined : model)
                             setScaleMethod('ai')
-                          }}>{model === 'automatic' ? 'Restore automatic estimate' : 'Use estimate in measurements'}</button>
+                          }}><Check aria-hidden className="size-4 shrink-0" />{model === 'automatic' ? 'Restore automatic estimate' : 'Use estimate in measurements'}</button>
                       </div>
                     })}
                   </div>
@@ -953,7 +955,7 @@ export default function ScanView({
                   {outlineCandidate?.reference === mask && outlineCandidate && (
                     <div className="mt-2">
                       <p>{(outlineCandidate.result.agreement * 100).toFixed(1)}% overlap with current selection · {(outlineCandidate.result.duration / 1000).toFixed(2)} s</p>
-                      <button type="button" className={pill + ' mt-1'} onClick={() => editMask(outlineCandidate.result.mask)}>Use candidate selection</button>
+                      <button type="button" className={pill + ' mt-1'} onClick={() => editMask(outlineCandidate.result.mask)}><Check aria-hidden className="size-4 shrink-0" />Use candidate selection</button>
                     </div>
                   )}
                 </div>
@@ -970,7 +972,9 @@ export default function ScanView({
         hideCancel
         closeOnBackdrop={false}
         secondaryLabel="Enter size"
+        secondaryIcon={Ruler}
         confirmLabel="Retake photo"
+        confirmIcon={Camera}
         onCancel={() => setCalibrationDismissed(true)}
         onSecondary={() => {
           setCalibrationDismissed(true)
