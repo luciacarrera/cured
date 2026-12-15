@@ -28,15 +28,24 @@ function preview(set: NailSet, finger: FingerId, choice: Choice, mm: number): Me
 
 /** Where the step starts: a tip the set already has (from reused sizes), else natural or soft square. */
 function initial(set: NailSet, natural: boolean): { choice: Choice; mm: number } {
-  for (const f of FINGERS) {
+  // An index finger's tip is the set's length as picked; others were scaled and may be clamped.
+  const byIndexFirst = [...FINGERS].sort((a, b) => Number(b.name === 'index') - Number(a.name === 'index'))
+  for (const f of byIndexFirst) {
     const tip = set.scans?.[f.id]?.tip
-    if (tip?.extension) {
-      const mm = tip.extension / TIP_LENGTH_RATIO[f.name]
-      return { choice: tip.shape, mm: Math.round(mm * 2) / 2 }
-    }
+    if (!tip?.extension) continue
+    // The slider length that gives this finger exactly this tip, closest to undoing its scaling.
+    const guess = tip.extension / TIP_LENGTH_RATIO[f.name]
+    const fits = SLIDER_STEPS.filter((mm) => fingerTipLength(tip.shape, mm, f.name) === tip.extension)
+    const mm = fits.length
+      ? fits.reduce((best, mm) => (Math.abs(mm - guess) < Math.abs(best - guess) ? mm : best))
+      : Math.round(guess * 2) / 2
+    return { choice: tip.shape, mm }
   }
   return natural ? { choice: null, mm: 4 } : { choice: 'soft-square', mm: 4 }
 }
+
+/** Every length the slider can stop at. */
+const SLIDER_STEPS = Array.from({ length: MAX_TIP_MM * 2 + 1 }, (_, i) => i / 2)
 
 /**
  * Pick one tip shape and length for every nail in a new set, right after it's scanned or
@@ -158,7 +167,8 @@ export function TipStep() {
                     key={shape ?? 'natural'}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setPick((p) => ({ choice: shape, mm: shape ? Math.max(p.mm, TIP_MIN_MM[shape]) : p.mm }))}
+                    // Keep the length as picked: a shape with a longer minimum only raises what's shown.
+                    onClick={() => setPick((p) => ({ choice: shape, mm: p.mm }))}
                     className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 transition ${
                       on
                         ? 'border-2 border-baby-500 bg-baby-50 shadow-[0_0_0_3px_rgb(167_216_255/0.5)]'

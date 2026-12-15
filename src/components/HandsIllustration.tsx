@@ -5,7 +5,8 @@ import { DEFAULT_RESIN, nailTint } from '../data/resinColors'
 import { LockedNail } from './LockedNail'
 import { ResinStripes, resinFill } from './ResinStripes'
 import type { FingerId, Hand, PlacedCharm, ResinColor } from '../types'
-import type { NailBase } from '../three/loadNail'
+import { scannedNail, type NailBase } from '../three/loadNail'
+import type { MeasuredNail } from '../scanning/nailShell'
 
 /**
  * Painted hands (backs of the hands, fingers up) with an invisible, focusable
@@ -34,6 +35,8 @@ interface Props {
   /** Resin the nail bodies are printed in (white if not given). */
   nailColor?: ResinColor
   nail: NailBase | null
+  /** Nails with their own shape (scanned, or given a tip): their charms are placed on that shape. */
+  scans?: Partial<Record<FingerId, MeasuredNail>>
   onSelect: (id: FingerId) => void
   assignMode?: boolean
   /** Nails that can't be picked: greyed out and struck through. */
@@ -71,6 +74,7 @@ export function HandsIllustration({
   designs,
   nailColor = DEFAULT_RESIN,
   nail,
+  scans,
   onSelect,
   assignMode = false,
   disabledFingers = [],
@@ -196,6 +200,8 @@ export function HandsIllustration({
       {FINGERS.map(({ id, label }) => {
         const s = NAIL_SPOTS[id]
         const charms = designs[id] ?? []
+        const scan = scans?.[id]
+        const fingerNail = scan ? scannedNail(scan) : nail
         const disabled = disabledFingers.includes(id)
         const on = active === id && !disabled
         const isSource = copy?.source === id
@@ -267,9 +273,9 @@ export function HandsIllustration({
                 pointerEvents="none"
               />
             )}
-            {nail &&
+            {fingerNail &&
               charms.map((c) => {
-                const p = previewPoint(c, s, nail)
+                const p = previewPoint(c, s, fingerNail)
                 return (
                   <circle
                     key={c.id}

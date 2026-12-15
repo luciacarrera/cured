@@ -5,7 +5,7 @@ import type { CharmType, FingerId, NailSet, PlacedCharm, ResinColor, Vec3, View 
 import { DEFAULT_SIZE, FINGERS, fingerTipLength, setFingers, standardNail } from '../data/fingers'
 import { DEFAULT_RESIN, toResin } from '../data/resinColors'
 import type { MeasuredNail, TipShape } from '../scanning/nailShell'
-import { reprojectScannedCharms } from '../three/loadNail'
+import { moveCharmsToNail, reprojectScannedCharms } from '../three/loadNail'
 import { mirrorCharm } from '../three/placement'
 
 type Designs = Record<FingerId, PlacedCharm[]>
@@ -517,9 +517,13 @@ export const useDesign = create<DesignState>()(
           const active = s.activeSetId ? s.sets[s.activeSetId] : undefined
           for (const finger of to) {
             if (finger === from || !inSet(active, finger)) continue
-            const copies = s.designs[from].map((c) =>
+            let copies = s.designs[from].map((c) =>
               flip ? mirrorCharm(c, newId()) : { ...structuredClone(c), id: newId() },
             )
+            // Nails with their own shape differ in size, so fit the copies to the target nail.
+            const fromNail = active?.scans?.[from]
+            const toNail = active?.scans?.[finger]
+            if (fromNail && toNail) copies = moveCharmsToNail(copies, fromNail, toNail)
             designs[finger] = mode === 'add' ? [...s.designs[finger], ...copies] : copies
             saved[finger] = s.saved[from]
           }

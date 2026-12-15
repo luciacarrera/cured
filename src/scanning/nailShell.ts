@@ -88,7 +88,7 @@ function almondWidth(progress: number, height: number) {
     : Math.sqrt(Math.max(0, tip ** 2 - (z - tipCentre) ** 2))
 }
 
-export function buildMeasuredShell({ length, width, frontRise, sideRise, tip }: MeasuredNail) {
+export function buildMeasuredShell({ length, width, frontRise, sideRise, tip, standard }: MeasuredNail) {
   const bedRows = 80
   const extension = tip?.extension ?? 0
   const extensionRows = extension > 0 ? Math.max(12, Math.ceil(extension * 6)) : 0
@@ -105,10 +105,13 @@ export function buildMeasuredShell({ length, width, frontRise, sideRise, tip }: 
   // Never round deeper than the end is wide, or a narrow point (almond, stiletto) grows a spike.
   // An oval rounds by narrowing instead (below), so it has no cap.
   const capDepth = shape === 'oval' ? 0 : Math.min(extension * roundness, width * endWidth / 2)
-  // An oval ends in a half-ellipse at least about half the nail's width deep. When the
-  // extension is shorter than that, the curve starts on the nail bed, so the sides run
-  // smoothly into the end instead of stepping in where the bed stops.
-  const ovalDepth = Math.min(Math.max(extension, width * 0.45), extension + length * 0.5)
+  // An oval ends in a half-ellipse. On a standard nail it's at least about half the nail's
+  // width deep, starting on the bed when the extension is shorter, so the sides run smoothly
+  // into the end. A scanned nail keeps its full width over the whole bed, so the press-on
+  // still covers the real nail: there the curve stays within the extension.
+  const ovalDepth = standard
+    ? Math.min(Math.max(extension, width * 0.45), extension + length * 0.5)
+    : extension
   const total = length + extension
 
   for (const bottom of [false, true]) {
