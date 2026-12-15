@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import type { CharmType } from '../types'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { customCharm } from '../store/customCharms'
+import type { BuiltinCharmType, CharmType } from '../types'
 
 /**
  * Procedural charm library. Every geometry is in mm, sits on y = 0 and grows
@@ -7,7 +9,7 @@ import type { CharmType } from '../types'
  * To add a charm: add its type to CharmType, then add an entry here.
  */
 export interface CharmDef {
-  type: CharmType
+  type: BuiltinCharmType
   label: string
   /** Display-only colour (STL has no colour). */
   color: string
@@ -175,17 +177,17 @@ export function merge(geoms: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /** Every charm shares one pink; only the finish (metal, gloss, facets) differs. */
-const PINK = '#f4a3c0'
+export const CHARM_PINK = '#f4a3c0'
 
 export const CHARMS: CharmDef[] = [
-  { type: 'pearl', label: 'Pearl', color: PINK, metalness: 0.1, roughness: 0.25, symmetry: 'x', build: pearl },
-  { type: 'stud', label: 'Stud', color: PINK, metalness: 0.9, roughness: 0.25, symmetry: 'x', build: stud },
-  { type: 'gem', label: 'Gem', color: PINK, metalness: 0.2, roughness: 0.05, flatShading: true, symmetry: 'x', build: gem },
-  { type: 'heart', label: 'Heart', color: PINK, metalness: 0.3, roughness: 0.3, symmetry: 'x', build: heart },
-  { type: 'star', label: 'Star', color: PINK, metalness: 0.9, roughness: 0.25, symmetry: 'x', build: star },
-  { type: 'bow', label: 'Bow', color: PINK, metalness: 0.1, roughness: 0.4, symmetry: 'x', build: bow },
-  { type: 'crescent', label: 'Moon', color: PINK, metalness: 0.9, roughness: 0.2, symmetry: 'z', build: crescent },
-  { type: 'flower', label: 'Flower', color: PINK, metalness: 0.05, roughness: 0.5, symmetry: 'z', build: flower },
+  { type: 'pearl', label: 'Pearl', color: CHARM_PINK, metalness: 0.1, roughness: 0.25, symmetry: 'x', build: pearl },
+  { type: 'stud', label: 'Stud', color: CHARM_PINK, metalness: 0.9, roughness: 0.25, symmetry: 'x', build: stud },
+  { type: 'gem', label: 'Gem', color: CHARM_PINK, metalness: 0.2, roughness: 0.05, flatShading: true, symmetry: 'x', build: gem },
+  { type: 'heart', label: 'Heart', color: CHARM_PINK, metalness: 0.3, roughness: 0.3, symmetry: 'x', build: heart },
+  { type: 'star', label: 'Star', color: CHARM_PINK, metalness: 0.9, roughness: 0.25, symmetry: 'x', build: star },
+  { type: 'bow', label: 'Bow', color: CHARM_PINK, metalness: 0.1, roughness: 0.4, symmetry: 'x', build: bow },
+  { type: 'crescent', label: 'Moon', color: CHARM_PINK, metalness: 0.9, roughness: 0.2, symmetry: 'z', build: crescent },
+  { type: 'flower', label: 'Flower', color: CHARM_PINK, metalness: 0.05, roughness: 0.5, symmetry: 'z', build: flower },
 ]
 
 /** Allowed range for a placed charm's uniform scale (slider and pinch). */
@@ -195,16 +197,55 @@ export const clampCharmScale = (s: number) => Math.min(CHARM_SCALE_MAX, Math.max
 /** Wrap a spin angle into [0, 360). */
 export const wrapSpin = (deg: number) => ((deg % 360) + 360) % 360
 
-export const charmDef = (type: CharmType) => CHARMS.find((c) => c.type === type)!
+export const isCustomCharm = (type: CharmType) => type.startsWith('custom:')
 
+/** What a charm is called and how it looks, for built-in and uploaded charms alike. */
+export interface CharmInfo {
+  label: string
+  color: string
+  metalness: number
+  roughness: number
+  flatShading?: boolean
+  symmetry: 'x' | 'z'
+}
+
+export function charmDef(type: CharmType): CharmInfo {
+  if (!isCustomCharm(type)) return CHARMS.find((c) => c.type === type)!
+  // Uploaded charms: mirrored left-right like most built-ins, with a plain finish.
+  const label = customCharm(type)?.name ?? 'Missing charm'
+  return { label, color: CHARM_PINK, metalness: 0.1, roughness: 0.35, symmetry: 'x' }
+}
+
+/** Below this angle between faces an uploaded charm is shaded smooth, above it as an edge. */
+const CREASE_ANGLE = Math.PI / 6
+
+/** An uploaded charm's mesh, or a small pearl if it's gone (deleted, or the browser cleared it). */
+function customGeometry(type: CharmType): THREE.BufferGeometry | null {
+  const charm = customCharm(type)
+  if (!charm) return null
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(charm.positions.slice(), 3))
+  return toCreasedNormals(g, CREASE_ANGLE)
+}
+
+/** An uploaded charm whose mesh isn't in memory (deleted, not loaded yet, or cleared by the browser). */
+export const isMissingCharm = (type: CharmType) => isCustomCharm(type) && !customCharm(type)
+
+let missing: THREE.BufferGeometry | null = null
 const geomCache = new Map<CharmType, THREE.BufferGeometry>()
 export function charmGeometry(type: CharmType): THREE.BufferGeometry {
   let g = geomCache.get(type)
-  if (!g) {
-    g = charmDef(type).build()
+  if (g) return g
+  if (isCustomCharm(type)) {
+    const custom = customGeometry(type)
+    // Not cached when missing, so it shows up as soon as it's there.
+    if (!custom) return (missing ??= pearl())
+    g = custom
+  } else {
+    g = CHARMS.find((c) => c.type === type)!.build()
     g.computeVertexNormals()
-    geomCache.set(type, g)
   }
+  geomCache.set(type, g)
   return g
 }
 
@@ -240,7 +281,15 @@ export function charmShapePoints(type: CharmType): THREE.Vector3[] {
       }
     }
     pts = [...picked]
-    shapeCache.set(type, pts)
+    // The placeholder's points would outlive it once the real mesh loads.
+    if (!isMissingCharm(type)) shapeCache.set(type, pts)
   }
   return pts
+}
+
+/** Drop a deleted uploaded charm's cached mesh and outline, freeing its GPU buffers. */
+export function forgetCharm(type: CharmType) {
+  geomCache.get(type)?.dispose()
+  geomCache.delete(type)
+  shapeCache.delete(type)
 }

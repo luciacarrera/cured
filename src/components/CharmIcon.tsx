@@ -1,5 +1,6 @@
-import type { CharmType } from '../types'
-import { charmDef } from '../three/charms'
+import type { BuiltinCharmType, CharmType } from '../types'
+import { charmDef, isCustomCharm } from '../three/charms'
+import { useCustomCharms } from '../store/customCharms'
 
 /*
  * Flat icons for the palette (24×24 viewBox), drawn as each charm looks from the top
@@ -30,7 +31,7 @@ const GEM_FACETS = GEM_OUTER.split(' ')
 /** Outline for every icon: a deeper shade of the shared charm pink. */
 const OUTLINE = '#c4688c'
 
-const ICONS: Record<CharmType, (c: string) => React.ReactNode> = {
+const ICONS: Record<BuiltinCharmType, (c: string) => React.ReactNode> = {
   // Full sphere, 1.1 mm radius.
   pearl: (c) => (
     <>
@@ -95,9 +96,20 @@ const ICONS: Record<CharmType, (c: string) => React.ReactNode> = {
 }
 
 export function CharmIcon({ type, className }: { type: CharmType; className?: string }) {
+  const thumbnail = useCustomCharms((s) => s.charms.find((c) => c.type === type)?.thumbnail)
+  if (isCustomCharm(type)) {
+    // Uploaded charms show a top-view picture made from the mesh when it was added.
+    return thumbnail ? (
+      <img src={thumbnail} alt="" draggable={false} className={`object-contain ${className ?? ''}`} />
+    ) : (
+      <svg viewBox="0 0 24 24" className={className} strokeWidth={0.8} aria-hidden>
+        {ICONS.pearl(charmDef(type).color)}
+      </svg>
+    )
+  }
   return (
     <svg viewBox="0 0 24 24" className={className} strokeWidth={0.8} aria-hidden>
-      {ICONS[type](charmDef(type).color)}
+      {ICONS[type as BuiltinCharmType](charmDef(type).color)}
     </svg>
   )
 }

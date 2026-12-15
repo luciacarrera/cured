@@ -7,8 +7,13 @@ export type Vec3 = [number, number, number]
 /** Resin presets a set can be printed in. */
 export type ResinColor = 'white' | 'black' | 'clear'
 
-export type CharmType =
+export type BuiltinCharmType =
   | 'pearl' | 'stud' | 'gem' | 'heart' | 'star' | 'bow' | 'crescent' | 'flower'
+
+/** A charm the user uploaded as an STL, kept on this device only. */
+export type CustomCharmType = `custom:${string}`
+
+export type CharmType = BuiltinCharmType | CustomCharmType
 
 /**
  * A charm placed on a nail. Position and normal are stored in the base nail's

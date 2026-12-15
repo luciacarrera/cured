@@ -12,12 +12,16 @@ import '@fontsource/nunito/latin-700.css'
 import '@fontsource/vt323/latin-400.css'
 import App from './App'
 import { requestPersistentStorage } from './platform'
+import { loadCustomCharms } from './store/customCharms'
 import './index.css'
 
 requestPersistentStorage()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// Uploaded charms load first, so saved sets that use them draw them from the start.
+loadCustomCharms().then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 )

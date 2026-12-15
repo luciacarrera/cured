@@ -107,6 +107,8 @@ interface DesignState {
   copyDesign: (from: FingerId, to: FingerId[], opts: CopyOptions) => void
   clearFinger: (finger: FingerId) => void
   clearAll: () => void
+  /** Take every placed charm of this type off every set, e.g. when an uploaded charm is deleted. */
+  removeCharmType: (type: CharmType) => void
 }
 
 const emptyDesigns = () =>
@@ -168,6 +170,13 @@ export const newSet = (
     saved: emptySaved(),
   }
 }
+
+/** How many placed charms of this type there are across all sets. */
+export const charmUses = (sets: Record<string, NailSet>, type: CharmType) =>
+  Object.values(sets).reduce(
+    (n, set) => n + Object.values(set.designs).reduce((m, list) => m + list.filter((c) => c.type === type).length, 0),
+    0,
+  )
 
 /** Sets, most recently edited first. */
 export const sortedSets = (sets: Record<string, NailSet>) =>
@@ -542,6 +551,23 @@ export const useDesign = create<DesignState>()(
         ),
       clearAll: () =>
         set((s) => tracked(s, edit(s, { designs: emptyDesigns(), saved: emptySaved() }, { selectedCharmId: null }))),
+      removeCharmType: (type) =>
+        set((s) => {
+          const strip = (designs: Designs) =>
+            mapValues(designs, (list) => (list.some((c) => c.type === type) ? list.filter((c) => c.type !== type) : list)) as Designs
+          const sets = mapValues(s.sets, (set) =>
+            charmUses({ [set.id]: set }, type) ? { ...set, designs: strip(set.designs) } : set,
+          )
+          const designs = strip(s.designs)
+          const selectedGone = !Object.values(designs).some((list) => list.some((c) => c.id === s.selectedCharmId))
+          return {
+            sets,
+            designs,
+            selectedCharmId: selectedGone ? null : s.selectedCharmId,
+            // An undo step could bring the deleted charm back without its mesh.
+            ...noHistory(),
+          }
+        }),
     }),
     {
       name: 'cured-design',
