@@ -256,6 +256,7 @@ export function HandsScreen({ nail }: { nail: NailBase | null }) {
           designs={designs}
           nailColor={nailColor}
           nail={nail}
+          scans={scans}
           onSelect={onNailTap}
           onLongPress={only ? undefined : onLongPress}
           onHandLongPress={only ? undefined : onHandLongPress}

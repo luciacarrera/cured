@@ -90,6 +90,23 @@ export function scannedNail(scan: MeasuredNail): NailBase {
   return nail
 }
 
+/**
+ * Copy decorations from one nail of its own shape to another: each charm keeps its place
+ * relative to the nail's width and length, then drops onto the new surface.
+ */
+export function moveCharmsToNail(charms: PlacedCharm[], from: MeasuredNail, to: MeasuredNail): PlacedCharm[] {
+  if (!charms.length) return charms
+  const fromLength = from.length + (from.tip?.extension ?? 0)
+  const toLength = to.length + (to.tip?.extension ?? 0)
+  const across = to.width / from.width
+  const along = toLength / fromLength
+  const scaled = charms.map((charm): PlacedCharm => {
+    const [x, y, z] = charm.position
+    return { ...charm, position: [x * across, y, fromLength / 2 - (fromLength / 2 - z) * along] }
+  })
+  return reprojectScannedCharms(scaled, from, to)
+}
+
 /** Keep decorations on the surface when the free edge moves or narrows. */
 export function reprojectScannedCharms(
   charms: PlacedCharm[], previous: MeasuredNail, next: MeasuredNail,
