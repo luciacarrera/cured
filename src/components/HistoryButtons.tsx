@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Redo2, Undo2 } from 'lucide-react'
 import { useUndoShortcuts } from '../hooks/useUndoShortcuts'
 import { useDesign } from '../store/designStore'
@@ -42,13 +43,18 @@ export function HistoryButtons() {
         aria-label="Redo" title={`Redo (${IS_MAC ? '⇧⌘Z' : 'Ctrl+Y'})`}>
         <Redo2 aria-hidden className="size-5" strokeWidth={2.2} />
       </button>
-      <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-6 z-40 flex justify-center">
-        {toast && (
-          <div key={toast.key} className="rounded-full bg-navy-700/90 px-4 py-2 text-sm text-white">
-            {toast.text}
-          </div>
-        )}
-      </div>
+      {/* Portalled to the body: inside a blurred glass dock (backdrop-filter), `fixed`
+          would be measured from the dock instead of the screen. */}
+      {createPortal(
+        <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-6 z-40 flex justify-center">
+          {toast && (
+            <div key={toast.key} className="rounded-full bg-navy-700/90 px-4 py-2 text-sm text-white">
+              {toast.text}
+            </div>
+          )}
+        </div>,
+        document.body,
+      )}
     </div>
   )
 }
